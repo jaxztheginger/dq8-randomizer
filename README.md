@@ -44,13 +44,19 @@ Each randomized game takes about 4.5 GB, so pick a drive with room.
    - **Full Balance**: everything is swapped for something of similar worth.
    - **Peak Randomization**: anything can be anywhere, with enemies scaled to where you meet them.
    - **Utter Chaos**: brand new loot, shops that sell anything, and wild monster strength.
-3. Fine-tune it in the tabs, if you like.
+3. Fine-tune it in the tabs, if you like. Tick **Skip the opening cutscene** to [start in the clearing](#skipping-the-opening-cutscene).
 4. Click **Randomize!**
 5. Open the new `.iso` in [PCSX2](https://pcsx2.net) like any other PS2 game, and start a **New Game** to get your new starting gear.
 
 Games are saved in `Randomized Games` in the install folder, unless you choose another place. They add up quickly, so see [Deleting old randomized games](#deleting-old-randomized-games). A list of everything that moved is saved in `Spoiler Lists`.
 
 To play the same game as a friend, use the same seed, the same settings, and the same version of the randomizer.
+
+## Skipping the opening cutscene
+
+Tick **Skip the opening cutscene** (off by default) and a new game goes straight from naming your Hero to the clearing, with you in control. The story picks up as usual from there: talk to Yangus, fight the slimes, and ride into Farebury.
+
+It does not change what a seed gives you, so you and a friend can play the same seed whether or not you both skip it. These games have `(no intro)` in their file name. On the command line, add `--skip-intro`.
 
 ## Deleting old randomized games
 
@@ -106,7 +112,7 @@ Some fights always stay as they were, because changing them could break the game
 
 ## How it works
 
-The program copies your `.iso` and changes only the game's data tables in the copy: gear, treasure, shops, monsters, encounters, and boss fights. It also makes two small changes to the game's code, so that shop prices belong to the shelf and the victory message names the boss you really beat. Afterwards it reads every change back to check it. Boss fights keep their place in the story, so winning one always moves the story on, whoever you fought.
+The program copies your `.iso` and changes only the game's data tables in the copy: gear, treasure, shops, monsters, encounters, and boss fights. If you skip the opening cutscene, it shortens that scene's script. It also makes two small changes to the game's code, so that shop prices belong to the shelf and the victory message names the boss you really beat. Afterwards it reads every change back to check it. Boss fights keep their place in the story, so winning one always moves the story on, whoever you fought.
 
 ## Known limits
 

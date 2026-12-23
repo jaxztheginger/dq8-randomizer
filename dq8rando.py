@@ -11,7 +11,7 @@ HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(
 from hd6 import HD6
 ROMS=os.path.expanduser('~/retrodeck/roms/ps2'); SRC=os.path.join(ROMS,'Dragon Quest VIII - Journey of the Cursed King.iso')
 SIZE=4180148224; DATA=0x8a90e000; INDEX=(0x439000,188732)      # ISO size; DATA.DAT and DATA.HD6 in the ISO
-CLEAN='9380af72bdb5641865874cb1f9069b33f681d04a248335fcd34f54b571e07400'   # fingerprint() of an untouched disc
+CLEAN='b8f04df7365d716b21f56671fc84b4e2ce29caef43a8ab0619ff5dda87dc295c'   # fingerprint() of an untouched disc
 WHO=[('Hero',1),('Yangus',2),('Jessica',4),('Angelo',8)]
 SLOTS=[('weapon',1,1),('body',2,2),('shield',3,3),('head',4,4)]   # name, u16 index in gear record, item category
 GEAR=0xB20                                             # 4 x 16-byte records in p_paramlist6.bin; accessories left alone
@@ -423,16 +423,32 @@ def victory_text(disc):
     for n in (9014,9015,9016,9030):
         o=NAMES+4*(n-9001); w,=struct.unpack('<I',disc.read(o,4)); assert w in (0x361690,0x3616a8,0x3616c0); out.append((o,struct.pack('<I',0x3616ec))); fix^=w^0x3616ec
     w,=struct.unpack('<I',disc.read(SPARE,4)); return out+[(SPARE,struct.pack('<I',w^fix))]
+CLEARING='map/e01/e01.stb'; CLEARING_SHA='e03d64445df4c8546064f5509f27cab6228fe3365cd84f2c756fa41716a7634f'
+INTRO=0x36c40                                 # first step of the opening cutscene in that script
+KEEP=((0x36c40,0x36c58),                      # start of a scene
+ (0x36cf4,0x36ea4),                           # load Yangus' and Trode's moves, the wagon and Trode
+ (0x36f94,0x37018),(0x3712c,0x372e8),         # who plays which part: Hero, Yangus, Trode, wagon
+ (0x37a20,0x37b28),(0x37df8,0x37e10),         # shadows; wait until everything is loaded
+ (0x37eac,0x37f6c),(0x385b4,0x385e4),(0x38674,0x386b0),(0x38b0c,0x38be4),   # show them, Hero stands, park the wagon
+ (0x3c8a4,0x3c94c),                           # the clearing's music
+ (0x3c1a8,0x3c268),(0x3c388,0x3c3b8),(0x3c3e8,0x3c484),(0x3c4e4,0x3c6e8),(0x3c6e8,0x3c718),   # camera behind the Hero, everyone in place
+ (0x3ca9c,0x3cb50),(0x3cd30,0x3cd78),(0x3cdb4,0x3cdcc))                     # give control back
+def skip_intro(disc):
+    """Shortens the opening cutscene to the steps that set up the clearing, so a new game starts with the Hero under control."""
+    o,z=disc.idx[CLEARING]; d=disc.read(o,z)
+    if hashlib.sha256(d).hexdigest()!=CLEARING_SHA: sys.exit('the opening is not what was expected')
+    new=b''.join(d[a:b] for a,b in KEEP)
+    return [(o+INTRO,new)]
 def places(disc):
     o,z=disc.idx['map/map10_1.cfg']
     return {a:b.strip() for a,b in re.findall(r'^M "([^"]+)", *"([^"]*)"',disc.read(o,z).decode('latin1'),re.M)}
 
-def build(disc,seed,opt=None):
+def build(disc,seed,opt=None,skip=False):
     opt=dict(PRESETS['peak'],**(opt or {})); on=lambda k:opt[k]!='off'
     for k,v in opt.items():
         if k not in SETTINGS or v not in SETTINGS[k]: sys.exit(f'unknown setting {k}={v}')
     """Returns (patches, spoiler lines)."""
-    items=load_items(disc); patches=[]; log=[]
+    items=load_items(disc); patches=skip_intro(disc) if skip else []; log=[]
     R=lambda part:random.Random(f'{seed}:{part}')
     put=lambda name,data:patches.extend((o,data[:z]) for o,z in disc.where(name))
     dat=disc.table('itemdat2.bin'); odat=dat
@@ -471,6 +487,7 @@ def build(disc,seed,opt=None):
         log+=['','WORLD LOOT']+[f'{where(n)+" ("+n+")"+lk.get(l,""):62} {say(a):22} -> {say(b)}' for n,l,a,b in g]
     return patches,log
 
+def game_name(seed,opt,skip=False): return f'Dragon Quest VIII - {TITLES[preset_of(opt)]} {seed}'+' (no intro)'*skip
 def describe(seed,opt):
     """One line that is enough to make the same game again."""
     name=preset_of(opt)
@@ -482,6 +499,7 @@ def fingerprint(disc):
     h=hashlib.sha256(disc.read(ELF,2960032)+disc.read(*INDEX)+disc.read(SHOP_BIN+PRICE_FN-OVL,PRICE_LEN))
     for n in TABLES:
         for o,z in disc.where(n): h.update(disc.read(o,z))
+    h.update(disc.read(*disc.idx[CLEARING]))
     return h.hexdigest()
 def open_game(path):
     """Opens the player's ISO for reading, or stops with a message that says what is wrong with it."""
@@ -498,7 +516,7 @@ def open_game(path):
 def is_ours(path,source=''):
     """True only for a game this program made: it has the name we give, and it holds a changed copy of the game.
     An untouched disc, the chosen original, links, renamed games and every other file are never ours."""
-    if not re.fullmatch(r'Dragon Quest VIII - (%s) \d{1,18}( \(\d+\))?\.iso'%'|'.join(map(re.escape,TITLES.values())),os.path.basename(path)): return False
+    if not re.fullmatch(r'Dragon Quest VIII - (%s) \d{1,18}( \(no intro\))?( \(\d+\))?\.iso'%'|'.join(map(re.escape,TITLES.values())),os.path.basename(path)): return False
     try:
         if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path)!=SIZE: return False
         if source and os.path.exists(source) and os.path.samefile(path,source): return False
@@ -525,16 +543,17 @@ def delete_games(paths,source=''):
             os.remove(p); done.append(p)
         except OSError: bad.append(p)
     return done,bad
-def create(source,seed,opt,out=None,progress=None,spoilers=None):
+def create(source,seed,opt,out=None,progress=None,spoilers=None,skip=False):
     """Makes one randomized copy and its spoiler list; returns both paths."""
-    disc=open_game(source); patches,log=build(disc,seed,opt)
-    out=out or os.path.join(ROMS,f'Dragon Quest VIII - {TITLES[preset_of(opt)]} {seed}.iso'); write_iso(source,out,patches,progress)
+    disc=open_game(source); patches,log=build(disc,seed,opt,skip)
+    out=out or os.path.join(ROMS,game_name(seed,opt,skip)+'.iso'); write_iso(source,out,patches,progress)
     spoilers=spoilers or os.path.join(HERE,'spoilers'); os.makedirs(spoilers,exist_ok=True); sp=os.path.join(spoilers,os.path.basename(out)[:-4]+'.txt')
-    with open(sp,'w',encoding='utf-8') as f: f.write('\n'.join([describe(seed,opt)]+log)+'\n')
+    with open(sp,'w',encoding='utf-8') as f: f.write('\n'.join([describe(seed,opt)]+['Opening cutscene skipped (--skip-intro)']*skip+log)+'\n')
     return out,sp
 def main():
     a=argparse.ArgumentParser(); a.add_argument('--seed',type=int); a.add_argument('--preset',choices=list(PRESETS),default='peak')
     a.add_argument('--set',nargs='*',default=[],metavar='NAME=VALUE',help='; '.join(f"{k}: {', '.join(str(x).lower() for x in v)}" for k,v in SETTINGS.items()))
+    a.add_argument('--skip-intro',action='store_true',help='start a new game in the clearing, without the long opening cutscene; does not change what the seed gives')
     a.add_argument('--source',default=SRC); a.add_argument('--out'); a.add_argument('--dry-run',action='store_true',help='only show the spoiler list'); o=a.parse_args()
     opt=dict(PRESETS[o.preset])
     for x in o.set:
@@ -543,5 +562,5 @@ def main():
         opt[k]=ok[v]
     seed=o.seed if o.seed is not None else random.SystemRandom().randrange(10**9)
     if o.dry_run: print(describe(seed,opt),*build(open_game(o.source),seed,opt)[1],sep='\n'); return
-    out,sp=create(o.source,seed,opt,o.out); print(describe(seed,opt)); print('Wrote',out); print('Spoilers:',sp)
+    out,sp=create(o.source,seed,opt,o.out,skip=o.skip_intro); print(describe(seed,opt)); print('Wrote',out); print('Spoilers:',sp)
 if __name__=='__main__': main()

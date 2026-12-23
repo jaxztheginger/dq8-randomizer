@@ -1,6 +1,6 @@
-"""verify_iso.py ISO SEED [PRESET]: every changed byte lies inside an intended patch, and every patch is in place."""
+"""verify_iso.py ISO SEED [PRESET] [skip]: every changed byte lies inside an intended patch, and every patch is in place."""
 import sys; sys.path[:0]=['.','pylib']; import numpy as np; from dq8rando import *
-P,_=build(Disc(SRC,'disc/DATA'),int(sys.argv[2]),PRESETS[sys.argv[3] if len(sys.argv)>3 else 'peak']); ok=[(o,o+len(b)) for o,b in P]; f=open(SRC,'rb'); g=open(sys.argv[1],'rb'); pos=out=n=0; S=1<<24
+P,_=build(Disc(SRC,'disc/DATA'),int(sys.argv[2]),PRESETS[sys.argv[3] if len(sys.argv)>3 else 'peak'],'skip' in sys.argv[4:]); ok=[(o,o+len(b)) for o,b in P]; f=open(SRC,'rb'); g=open(sys.argv[1],'rb'); pos=out=n=0; S=1<<24
 while a:=f.read(S):
     b=g.read(S)
     if a!=b:

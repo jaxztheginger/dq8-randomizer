@@ -1,0 +1,6 @@
+Rebuild both installers:   packaging/build.sh TOOLS
+The version shown in Windows comes from VERSION in dq8rando_gui.py.
+
+TOOLS is a folder that holds: lin/python and win/python (python-build-standalone 20261215, CPython 3.12.16, each with
+"pip install pyinstaller"), nsis/nsis-3.10, and wine.sh, which runs Windows programs with Steam's Proton 11.0.
+Source files: dq8rando.py (the randomizer), dq8rando_gui.py (window, Linux setup and uninstall), tools/hd6.py.

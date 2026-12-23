@@ -1,0 +1,513 @@
+#!/usr/bin/env python3
+"""Dragon Quest VIII (PS2, US SLUS-21207) randomizer: starting gear, world loot, shops, monsters, drops, bosses.
+
+Never writes to the source ISO: it is opened read-only and copied. For the window, run dq8rando_gui.py.
+  python3 dq8rando.py                            new random seed, Peak Randomization
+  python3 dq8rando.py --seed 1234 --preset chaos repeat a seed; presets are balance, peak, chaos
+  python3 dq8rando.py --set shops=off metals=false   change single settings (see --help)
+"""
+import argparse, hashlib, math, os, random, re, shutil, struct, sys
+HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(HERE,'tools'))
+from hd6 import HD6
+ROMS=os.path.expanduser('~/retrodeck/roms/ps2'); SRC=os.path.join(ROMS,'Dragon Quest VIII - Journey of the Cursed King.iso')
+SIZE=4180148224; DATA=0x8a90e000; INDEX=(0x439000,188732)      # ISO size; DATA.DAT and DATA.HD6 in the ISO
+CLEAN='9380af72bdb5641865874cb1f9069b33f681d04a248335fcd34f54b571e07400'   # fingerprint() of an untouched disc
+WHO=[('Hero',1),('Yangus',2),('Jessica',4),('Angelo',8)]
+SLOTS=[('weapon',1,1),('body',2,2),('shield',3,3),('head',4,4)]   # name, u16 index in gear record, item category
+GEAR=0xB20                                             # 4 x 16-byte records in p_paramlist6.bin; accessories left alone
+
+# ---- settings. The first value listed is the most careful one.
+SETTINGS={
+ 'gear':('off','balanced','random'), 'gear_cursed':(False,True), 'gear_fill':(False,True), 'gear_resale':(True,False),
+ 'loot':('off','similar','shuffle','chaos'),
+ 'shops':('off','similar','random','chaos'), 'shops_cursed':(False,True),
+ 'monsters':('off','similar','random'), 'strength':('area','wild','original'), 'metals':(False,True), 'mimics':(False,True),
+ 'drops':('off','similar','shuffle','chaos'),
+ 'bosses':('off','similar','random'), 'boss_strength':('story','wild')}
+PRESETS={
+ 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,monsters='similar',strength='area',metals=False,mimics=False,drops='similar',bosses='similar',boss_strength='story'),
+ 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,monsters='random',strength='area',metals=True,mimics=True,drops='shuffle',bosses='random',boss_strength='story'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,monsters='random',strength='wild',metals=True,mimics=True,drops='chaos',bosses='random',boss_strength='wild')}
+TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
+def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
+CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
+def neighbours(keys,value,rng,reach):
+    """Shuffle where everything moves only a little up or down in value."""
+    order=sorted(keys,key=lambda k:(value(k),rng.random())); at=sorted(range(len(order)),key=lambda k:k+rng.uniform(-reach,reach))
+    return {order[k]:order[j] for k,j in enumerate(at)}
+
+class Disc:
+    """Finds tables in the ISO. where(name) gives every copy: loose file and bin_ext2.pak member."""
+    def __init__(s,path,base=None):
+        s.f=open(path,'rb'); s.idx={n.lower():(DATA+o*2048,z) for n,o,z in HD6(s.read(*INDEX)).files if n}
+        s.pak={}
+        for pak in ('bin/bin_ext2.pak','chara/battle.pac'):          # battle.pac holds the encounter map the game really uses
+            o,z=s.idx[pak]; d=s.read(o,z); p=0
+            while p+80<=z and d[p]:
+                h,l,n=struct.unpack_from('<III',d,p+64); name=d[p:p+64].split(b'\0')[0].decode('latin1').lower()
+                if pak=='bin/bin_ext2.pak' or name=='tiledata_10.bin': s.pak.setdefault(name,[]).append((o+p+h,l))
+                if n<=0: break
+                p+=n
+        assert len(s.where('tiledata_10.bin'))==2
+    def read(s,o,z): s.f.seek(o); return s.f.read(z)
+    def where(s,name): return s.pak.get(name,[])+[s.idx[d+name] for d in ('bin_ext/','btl/') if d+name in s.idx]
+    def table(s,name):
+        c=[s.read(o,z) for o,z in s.where(name)]; n=min(map(len,c))
+        if any(x[:n]!=c[0][:n] for x in c): sys.exit(f'{name}: copies differ, this is not a clean disc')
+        return c[0]
+
+def load_items(disc):
+    o,z=disc.idx['bin_ext/itemstr1_1.lst']; names={int(a):b.replace('<:U>','Ü') for a,b in re.findall(r'NAME (\d+),"([^"]*)"',disc.read(o,z).decode('latin1'))}
+    d=disc.table('itemdat2.bin'); it={}
+    for k in range(struct.unpack_from('<I',d)[0]):
+        r=d[0x30+48*k:0x60+48*k]; i=struct.unpack_from('<H',r,16)[0]
+        it[i]=dict(name=names[i],cat=r[18],who=r[28],power=r[32] if r[18]==1 else r[33])
+    return it
+
+def roll_gear(items,param,rng,mode,cursed=True,fill=False):
+    new=bytearray(param); log=[]
+    for c,(who,bit) in enumerate(WHO):
+        rec=GEAR+16*c
+        for slot,w,cat in SLOTS:
+            old=struct.unpack_from('<H',param,rec+2*w)[0]
+            if not old and not fill: continue          # empty slots stay empty
+            if old and (items[old]['cat']!=cat or not items[old]['who']&bit): sys.exit('gear table is not laid out as expected')
+            pool=sorted(i for i,x in items.items() if x['cat']==cat and x['who']&bit and i!=old)   # always a change
+            pool=[i for i in pool if cursed or items[i]['name'] not in CURSED]
+            if mode=='balanced':                       # about as good as the original, never far better
+                pool=sorted(pool,key=lambda i:(abs(items[i]['power']-items[old]['power']),i))[:max(4,sum(abs(items[i]['power']-items[old]['power'])<=8 for i in pool))]
+            wt=[1/(items[i]['power']+5) if mode=='balanced' else 1 for i in pool]
+            pick=rng.choices(pool,wt)[0]; struct.pack_into('<H',new,rec+2*w,pick)
+            log.append(f"{who:8}{slot:7}{items[old]['name']:22} -> {items[pick]['name']} ({items[pick]['power']})")
+    return bytes(new),log
+
+def cap_gear_resale(old,new,itemdat):
+    """A starting item sells for no more than the item it replaced did."""
+    dat=bytearray(itemdat); at={struct.unpack_from('<H',dat,0x40+48*k)[0]:0x40+48*k+0x2c for k in range(struct.unpack_from('<I',dat)[0])}
+    for c in range(4):
+        for _,w,_ in SLOTS:
+            o=GEAR+16*c+2*w; a,b=struct.unpack_from('<H',old,o)[0],struct.unpack_from('<H',new,o)[0]
+            if a: struct.pack_into('<I',dat,at[b],min(struct.unpack_from('<I',dat,at[b])[0],struct.unpack_from('<I',itemdat,at[a])[0]))
+    return bytes(dat)
+
+def write_iso(src,out,patches,progress=None):
+    """Copies the original, patches the copy, reads every patch back. The original is only ever opened for reading."""
+    if os.path.exists(out): sys.exit(f'{out} already exists, not overwriting')
+    tmp=out+'.part'
+    if os.path.realpath(src) in (os.path.realpath(out),os.path.realpath(tmp)): sys.exit('refusing to write to the original')
+    if shutil.disk_usage(os.path.dirname(out) or '.').free<SIZE+(1<<28): sys.exit('Not enough free space there: a randomized game needs about 4.5 GB.')
+    try:
+        with open(src,'rb') as f, open(tmp,'wb') as g:
+            done=0
+            while b:=f.read(1<<24):
+                g.write(b); done+=len(b)
+                if done&0xfffffff==0: g.flush(); os.fsync(g.fileno())      # every 256 MB, so the progress shown is real
+                if progress: progress(done/SIZE*.97)
+            for o,b in patches: g.seek(o); g.write(b)
+            g.flush(); os.fsync(g.fileno())
+        if progress: progress(.98)
+        if os.path.getsize(tmp)!=SIZE: sys.exit('the copy came out the wrong size')
+        with open(tmp,'rb') as f:
+            want=[(o,bytes(b)) for o,b in patches]
+            for o,b in want:
+                f.seek(o)
+                if f.read(len(b))!=b: sys.exit('the copy did not verify')
+        os.rename(tmp,out)
+    except BaseException:
+        if os.path.exists(tmp): os.remove(tmp)
+        raise
+    if progress: progress(1.0)
+
+# ---------------------------------------------------------------- world loot
+ROW=re.compile(rb'(TREASURE\s+"([^"]*)",)(-?\d+),(-?\d+)((?:,-?\d+){6});')
+FIXED={294,344,357,358,360}      # Magic Key, Venus' Tear, Illuminated Sea Chart, Nook Grass, Darktree Leaf
+MEDAL=291; IRON_NAIL=303                    # Thief's Key ingredient: never behind a lock
+def roll_loot(cfg,rng,mode='shuffle',items=None,worth=None):
+    """Shuffle every filled spot. Empty spots stay empty; total file length cannot change."""
+    rows=[]; assert len(ROW.findall(cfg))==969
+    for m in ROW.finditer(cfg):
+        name=m[2].decode(); t,v=int(m[3]),int(m[4]); lock=int(m[5].split(b',')[-1])
+        kind='field' if name.startswith('f01') else 'chest' if '-tbox-' in name else 'pot'
+        if (t in(0,1,2,3) and not(t==0 and v<=0)) and not(t==0 and v in FIXED): rows.append((m,name,kind,lock,(t,v)))
+    ok=lambda r,p: {2:r[2]=='chest',3:r[2]!='pot'}.get(p[0],True) and not(p==(0,IRON_NAIL) and r[3]!=0)
+    # place the restricted prizes first, then everything else anywhere
+    prizes=[r[4] for r in rows]; rng.shuffle(prizes); prizes.sort(key=lambda p:0 if p[0]==2 else 1 if p[0]==3 else 2 if p==(0,IRON_NAIL) else 3)
+    free=list(range(len(rows))); rng.shuffle(free); got={}
+    for p in prizes:
+        i=next(k for k in free if ok(rows[k],p)); free.remove(i); got[i]=p
+    if mode=='similar':                                # prizes trade places only with prizes worth about the same; mimics and maps trade among themselves
+        val=lambda i:rows[i][4][1] if rows[i][4][0]==1 else worth(rows[i][4][1]); got={}
+        for test in (lambda r:r[4][0]==2,lambda r:r[4][0]==3,lambda r:r[4][0]<2 and r[4]!=(0,IRON_NAIL)):
+            ks=[i for i,r in enumerate(rows) if test(r)]
+            if len({rows[i][4] for i in ks})>1: got.update((a,rows[b][4]) for a,b in neighbours(ks,val,rng,max(2,len(ks)//14)).items())
+        got={i:got.get(i,r[4]) for i,r in enumerate(rows)}
+    if mode=='chaos':                                  # brand new prizes, from every item there is; medals and nails stay in the mix
+        pool=sorted(i for i,x in items.items() if 1<=x['cat']<=7 and i not in NOT_SOLD|FIXED|{IRON_NAIL} and not (x['cat']==7 and i not in {p[1] for p in prizes if p[0]==0}))
+        ks=[i for i,p in got.items() if p[0]==0 and p[1] not in (IRON_NAIL,MEDAL)]; size=sum(len(str(got[i][1])) for i in ks)
+        for i in ks: got[i]=(0,rng.choice(pool))
+        while (n:=sum(len(str(got[i][1])) for i in ks))!=size:       # the file may not change length
+            i=rng.choice(ks); v=rng.choice(pool)
+            if (len(str(v))-len(str(got[i][1])))*(size-n)>0 and abs(size-n-(len(str(v))-len(str(got[i][1]))))<abs(size-n): got[i]=(0,v)
+    out=bytearray(); pos=0
+    for i,r in enumerate(rows):
+        m=r[0]; out+=cfg[pos:m.start()]+m[1]+b'%d,%d'%got[i]+m[5]+b';'; pos=m.end()
+    out+=cfg[pos:]; assert len(out)==len(cfg)
+    return bytes(out),[(r[1],r[3],r[4],got[i]) for i,r in enumerate(rows)]
+
+# ---------------------------------------------------------------- shops
+SHOP_BIN=0x8a8f8800; OVL=0x461c80; PRICE_FN=0x462640; PRICE_LEN=80
+OLD_FN=bytes.fromhex('f0ffbd272d2800000000bfff')    # first instructions, to be sure we patch the right thing
+def price_code():
+    """Shop price = value stored in the shop record for that slot, instead of the item's own price.
+    Record: +4 percent, +12 six items, prices in the unused fields +6,+8,+10 and +26,+28,+30."""
+    V0,V1,A0,A1,A2,A3,T0,RA=2,3,4,5,6,7,8,31
+    I=lambda op,rs,rt,im:op<<26|rs<<21|rt<<16|im&0xffff
+    R=lambda rs,rt,rd,fn:rs<<21|rt<<16|rd<<11|fn
+    c=[I(15,0,V1,0x41),            # lui   v1,0x41
+       I(35,V1,V1,0x5b64),         # lw    v1,0x5b64(v1)   current shop record
+       I(9,0,A1,0),                # li    a1,0            slot*2
+       R(V1,A1,A2,0x21),           # loop: addu a2,v1,a1
+       I(33,A2,A3,12),             # lh    a3,12(a2)
+       I(4,A3,A0,8),               # beq   a3,a0,found
+       I(10,A1,T0,10),             # slti  t0,a1,10
+       0,                          # nop (keeps the loop above the R5900 short-loop bug)
+       I(5,T0,0,-6),               # bnez  t0,loop
+       I(9,A1,A1,2),               # addiu a1,a1,2
+       I(9,0,A1,0),                # not stocked: normal price
+       2<<26|0x24c4c0>>2,          # j     itemPrice
+       I(9,0,A2,0),
+       0,
+       I(10,A1,T0,6),              # found: slti t0,a1,6
+       I(20,T0,0,1),               # beql  t0,zero,+1
+       I(9,A2,A2,14),              #   addiu a2,a2,14      slots 4-6
+       I(37,A2,V0,6),              # lhu   v0,6(a2)
+       R(RA,0,0,8),                # jr    ra
+       0]
+    assert len(c)*4==PRICE_LEN; return struct.pack('<20I',*c)
+HERB,KNIFE=261,30
+NOT_SOLD={291,293,294,295,296,301,302,358,382,383,384}|set(range(284,291))|{342,361,363}   # + Templar and Argon rings
+def roll_shops(items,table,itemdat,rng,mode='random',cursed=True):
+    """Gear slots get random gear, item slots get random items. Price stays with the slot."""
+    n=struct.unpack_from('<I',itemdat)[0]; at={struct.unpack_from('<H',itemdat,0x40+48*k)[0]:0x40+48*k for k in range(n)}
+    price=lambda i:struct.unpack_from('<I',itemdat,at[i]+4)[0]
+    gear=sorted(i for i,x in items.items() if 1<=x['cat']<=5 and i not in NOT_SOLD); goods=sorted(i for i,x in items.items() if x['cat']==6 and i not in NOT_SOLD)
+    if not cursed: gear=[i for i in gear if items[i]['name'] not in CURSED]
+    new=bytearray(table); dat=bytearray(itemdat); log=[]; low={}; done={}
+    def options(i,taken):
+        x=[x for x in (gear+goods if mode=='chaos' else gear if items[i]['cat']<=5 else goods) if x not in taken]
+        return sorted(x,key=lambda j:(abs(math.log(max(1,price(j))/price(i))),j))[:12] if mode=='similar' else x
+    for k in range(52):
+        o=0x30+32*k; stock=[i for i in struct.unpack_from('<6H',table,o+12) if i]; pct=struct.unpack_from('<h',table,o+4)[0]
+        if any(table[o+6:o+12]) or any(table[o+24:o+32]): sys.exit('shop table is not laid out as expected')
+        if k==40 and table[o+2:o+32]==table[o-30:o]: picks=done[39]     # same shop, before and after an event
+        else:
+            picks=[]
+            for i in stock:
+                pin=(k==0 and i==HERB) or i==KNIFE       # healing in the first town; Thief's Key ingredient
+                picks.append(i if pin else rng.choice(options(i,picks+stock)))
+        done[k]=picks
+        for s,(i,p) in enumerate(zip(stock,picks)):
+            cost=price(i)*pct//100; assert 0<cost<65536
+            struct.pack_into('<H',new,o+12+2*s,p); struct.pack_into('<H',new,o+6+2*s+(14 if s>=3 else 0),cost)
+            low[p]=min(cost,low.get(p,cost)); log.append((k,i,p,cost))
+    for i,c in low.items():                              # no buying cheap and selling high
+        so=at[i]+0x2c; struct.pack_into('<I',dat,so,min(struct.unpack_from('<I',dat,so)[0],c//2))
+    return bytes(new),bytes(dat),log
+
+# ---------------------------------------------------------------- monsters
+# btl_monster_param record (128 bytes from 0x50): +32 id, +34 family, +38 level, +44 HP MP agility attack defence exp gold,
+# +72 two drops, +76 two drop rates, +98 six moves, +116 extra turns, +118 HP recovery, +122 encounter id
+METALS={151,108,181}
+AREA_MONSTERS={359,360,361,362,375}         # Jum, Mum, Boh, Boe act as a team; slime that merges into a king slime
+HOUNDS=421                                  # hellhound waves (preset groups 47-51, up to 8 at once): join the roaming monsters
+CHESTS=(101,102,103)                        # preset groups fought when a chest is a mimic
+RUNAWAY={176,177}                           # flee, called away: never in a fight the story waits for
+STORY_CALLS=(189,381,383,384,502)            # moves with which story bosses summon helpers
+ATTACK,CALL_SAME=75,178
+FAMILIES=[(1,2,3),(4,5,6),(7,8,9),(10,11,12),(13,14,15),(16,17),(54,57,61),(55,58,61),(115,116,117),(111,112,113,100),(97,98)]
+FLEXIBLE=set(range(144,150))|{153,154,155,156,157,158,176,177,178,179,180,379,262,389,390,391,150,151}|set(range(159,176))|set(range(367,379))|set(range(218,224))|{387,388,493}
+def monster_data(disc):
+    p=disc.table('btl_monster_param_10.bin'); t=disc.table('tiledata_10.bin'); at={}; u=lambda b,o:struct.unpack_from('<H',b,o)[0]
+    for k in range(603):
+        i=u(p,80+128*k+122)
+        if i: at.setdefault(i,80+128*k)
+    slots=[80+64*k+18+4*j for k in range(395) for j in range(10)]; sets=[0x6310+16*k+4*j for k in range(129) for j in range(4)]
+    wild={u(t,o) for o in slots}&set(at)
+    scripted={u(t,o) for o in sets if (o-0x6310)//16>30}
+    return p,t,at,slots,sets,wild,scripted
+def sizes(disc):
+    """encounter id -> (width, model memory in KB, extra KB per copy)"""
+    b=disc.table('btl_monster_id_6.bin') if disc.where('btl_monster_id_6.bin') else disc.read(*disc.idx['bin/btl_monster_id_6.bin']); w={}; m={}
+    for k in range(603):
+        r=b[0x40+128*k:0xc0+128*k]
+        if len(r)==128: w.setdefault(struct.unpack_from('<h',r,0x68)[0],struct.unpack_from('<i',r,0x60)[0])
+    for l in disc.read(*disc.idx['bin/mons_mem.txt']).split(b'\n'):
+        c=l.split(b'\t')
+        if len(c)>3 and c[0].isdigit() and int(c[0]): m.setdefault(int(c[0]),(int(c[1]),int(c[2])))
+    return {i:(w[i],)+m[i] for i in w if i in m}
+def fit_move(a,L,first):
+    if a in FLEXIBLE or a==ATTACK or a==0: return a
+    if 181<=a<=190 or a in (382,385,386,538): return CALL_SAME
+    for f in FAMILIES:
+        if a in f:
+            ok=[x for x in f if x in first and first[x]<=L+2]
+            return max(ok,key=lambda x:first[x]) if ok else ATTACK
+    return a if first[a]<=L*1.25+3 else ATTACK
+def roll_monsters(disc,p,rng,helpers=False,mode='random',strength='area',metals=True,mimics=True):
+    """Species trade places one for one. The newcomer takes the old one's level, stats, exp, gold; it keeps its look and its moves,
+    with spells moved up or down a tier and moves that are too strong for the area turned into a plain attack."""
+    _,t,at,slots,sets,wild,scripted=monster_data(disc); H=lambda b,o:struct.unpack_from('<H',b,o)[0]; act=disc.table('btl_action_def_18.bin')
+    wild=wild|{HOUNDS}; pin=AREA_MONSTERS|({124,204,319,378} if helpers else set())|(set() if metals else METALS)|(set() if mimics else {122,210,211});  # helpers of story bosses stay put if bosses do
+    size=sizes(disc); lvl=lambda i:p[at[i]+38]; moves=lambda i:struct.unpack_from('<6H',p,at[i]+98)
+    first={}                                              # lowest area level at which the original game uses each move
+    for i in wild:
+        for a in moves(i): first[a]=min(first.get(a,99),lvl(i))
+    first[9]=26                                           # Kaboom: one freak user at level 8 would allow it everywhere
+    sea=lambda i:p[at[i]+34]==6; to={}
+    for grp in (sorted(i for i in wild-pin if sea(i)),sorted(i for i in wild-pin if not sea(i))):
+        while True:
+            new=grp[:]; rng.shuffle(new)
+            if mode=='similar': z=neighbours(grp,lvl,rng,max(3,len(grp)//10)); new=[z[a] for a in grp]
+            for k,(a,b) in enumerate(zip(grp,new)):       # nobody stays home
+                if a==b:
+                    j=(k+1)%len(new)
+                    if mode=='similar': j=min((j for j in range(len(grp)) if j!=k and new[j]!=a and grp[j]!=b),key=lambda j:abs(lvl(grp[j])-lvl(a)))
+                    new[k],new[j]=new[j],new[k]
+            z=dict(zip(grp,new)); h=z.get(HOUNDS)         # eight of these must fit on screen and in memory
+            if h and (h in METALS or size[h][0]>18 or size[h][1]+8*size[h][2]>1700): continue
+            if all(a!=b for a,b in zip(grp,new)): break
+        to.update(zip(grp,new))
+    fit=lambda a,L:fit_move(a,L,first)
+    near={}                                               # a metal's place is filled at the strength of an ordinary monster met there
+    tiles=lambda i:{(o-80)//64 for o in slots if H(t,o)==i}
+    for m in sorted(METALS-pin):
+        tm=tiles(m); mates=[(lvl(i),i) for i in sorted(wild-pin-METALS-{HOUNDS}) for _ in tm&tiles(i)]; mean=sum(l for l,_ in mates)/len(mates)
+        near[m]=min(mates,key=lambda v:(abs(v[0]-mean),v))[1]
+    fights={to[H(t,o)] for o in sets if (o-0x6310)//16>30 and H(t,o) in to}
+    if strength!='area':                                  # not in story fights, which must stay winnable
+        dice=random.Random(rng.random()); plain=sorted(wild-pin-METALS-{HOUNDS})
+        for x,y in to.items():
+            if y in fights or x in METALS or y in METALS or HOUNDS in (x,y): continue
+            if strength=='original': near[x]=y; continue
+            L=lvl(x); want=L*2**dice.uniform(-1,1); want=min(want,L*1.3+1) if L<=8 else want; same=[i for i in plain if sea(i)==sea(x)]   # gentle where the journey starts
+            near[x]=min(same,key=lambda i:(abs(lvl(i)-want),dice.random()))
+    q=bytearray(p); log=[]
+    for x,y in to.items():                                # y now lives where x lived
+        a,b=at[near.get(x,x)],at[y]; L=p[a+38]; q[b+38]=L; q[b+44:b+72]=p[a+44:a+72]
+        q[b+76:b+78]=p[a+76:a+78]; q[b+116]=p[a+116]; q[b+118]=p[a+118]
+        mv=[fit(m,L) for m in moves(y)]
+        if y in fights: mv=[ATTACK if m in RUNAWAY else m for m in mv]
+        struct.pack_into('<6H',q,b+98,*mv)
+        if y in METALS:                                   # still a metal: tiny HP, huge defence, runs, and exp far above the local rate
+            old,new=struct.unpack_from('<7I',p,b+44),struct.unpack_from('<7I',p,a+44); rate=old[5]/struct.unpack_from('<I',p,at[near[y]]+64)[0]
+            struct.pack_into('<7I',q,b+44,old[0],old[1],old[2],min(old[3],new[3]),old[4],min(60000,max(1,round(new[5]*rate))),old[6])
+        mp=max([act[0x70+80*m] for m in mv if m]+[0]); M=lambda b_,o:struct.unpack_from('<I',b_,o+48)[0]
+        struct.pack_into('<I',q,b+48,max(M(p,a),M(p,b),mp*3))
+        log.append((L,x,y,sum(m!=n for m,n in zip(mv,moves(y)))))
+    tile=bytearray(t)
+    for o in slots+sets:
+        v=H(t,o)
+        if v in to: struct.pack_into('<H',tile,o,to[v])
+    hab=bytearray(disc.table('habitat_2.bin'))            # bestiary: where each species lives
+    assert struct.unpack_from('<2I',hab,0x20)==(708,0x40)
+    for k in range(708):
+        o=0x42+4*k; v=H(hab,o)
+        if v in to: struct.pack_into('<H',hab,o,to[v])
+    return bytes(q),bytes(tile),bytes(hab),to,sorted(log)
+def roll_drops(disc,items,p,rng,mode='shuffle',worth=None):
+    """Every item dropped by a roaming monster changes hands; drop rates stay. Story fights and quest items are left alone."""
+    _,t,at,_,_,wild,_=monster_data(disc); slots=[]
+    for i in sorted(wild):
+        for o in (at[i]+72,at[i]+74):
+            v=struct.unpack_from('<H',p,o)[0]
+            if v and items[v]['cat']!=7 and v not in FIXED: slots.append((i,o,v))
+    pool=[v for *_,v in slots]; rng.shuffle(pool); q=bytearray(p)
+    if mode=='similar': z=neighbours(list(range(len(slots))),lambda k:worth(slots[k][2]),rng,max(3,len(slots)//14)); pool=[slots[z[k]][2] for k in range(len(slots))]
+    if mode=='chaos':
+        every=[i for i,x in sorted(items.items()) if 1<=x['cat']<=6 and i not in NOT_SOLD|FIXED|{IRON_NAIL}]
+        pool=[v if v==IRON_NAIL else rng.choice(every) for v in pool]
+    for (i,o,v),n in zip(slots,pool): struct.pack_into('<H',q,o,n)
+    return bytes(q),[(i,v,n) for (i,o,v),n in zip(slots,pool)]
+
+# ---- bosses. The story only knows battle NUMBERS (9001..), each tied to a preset group, so flags, scenes and "is it dead" checks belong to
+# the slot. Whole fights change places; the slot keeps its strength and its drops. Group -> strength level used to choose fitting moves.
+SOLO={33:9,35:14,37:21,42:25,45:28,52:33,54:38,56:41,57:41,60:46,64:48}         # the Lord of the Dragovians (67-69) belongs to the dragon trials, which reuse him
+MINI={(32,):5,(125,):16,(39,40,41):22,(43,):24,(58,):24,(126,):28,(59,):42,(127,):42,(63,):45}
+TEAM={36:17,38:21,44:28,46:31,53:38,55:39,61:46,62:47}    # bosses with helpers, summons, or partners
+PHASES={267:(416,454),409:(410,455),419:(420,),425:(411,),426:(413,),430:(431,432)}
+CREW={180:(418,),267:(427,),419:(490,),433:(434,)}        # story-only helpers that belong to a boss
+MAINS={36:(179,),38:(180,),44:(267,),46:(419,),53:(264,265),55:(424,),61:(433,),62:(437,435,436,438)}
+HIRED={36:189,55:383}                                     # call moves of tortured soul and Gemon, whose helpers are ordinary monsters
+TURNS={0:1,1:1.5,2:2,3:3,4:1.5,5:2,6:1.5,7:2}             # average actions per round for +116
+def derange(keys,rng,value=None):
+    while True:
+        v=list(keys); rng.shuffle(v)
+        if value: z=neighbours(keys,value,rng,2.5); v=[z[k] for k in keys]
+        if all(a!=b for a,b in zip(keys,v)): return dict(zip(keys,v))
+def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story'):
+    """p, tile: monster and encounter tables, already randomized or not. to: roaming swaps already made."""
+    p0,t0,at,slots,sets,wild,_=monster_data(disc); act0=disc.table('btl_action_def_18.bin'); act=bytearray(act0); spot=bytearray(disc.table('btl_eventinfo.bin'))
+    q=bytearray(p); out=bytearray(tile); size=sizes(disc); H=lambda b,o:struct.unpack_from('<H',b,o)[0]; moves=lambda i:struct.unpack_from('<6H',p0,at[i]+98)
+    stat=lambda i:struct.unpack_from('<7I',p0,at[i]+44); group=lambda g:[(H(t0,0x6310+16*g+4*j),H(t0,0x6312+16*g+4*j)) for j in range(4)]; log=[]
+    owner={}; first={}                                    # gentlest level at which the game uses each move, bosses included
+    for tab in (SOLO,MINI,TEAM):
+        for g,L in tab.items():
+            for m,_ in group(g if isinstance(g,int) else g[0]):
+                if m!=65535:
+                    for i in (m,)+PHASES.get(m,())+CREW.get(m,()): owner.setdefault(i,L)
+    assert not set(owner)&wild-{319,378}
+    for i in wild|set(owner):
+        for a in moves(i): first[a]=min(first.get(a,99),p0[at[i]+38] if i in wild else owner[i])
+    first[9]=26; KEEP=set(STORY_CALLS)|set(range(194,218))
+    def write(i,L,level,st,rec,moves_only=False):
+        o=at[i]; mv=[a if a in KEEP else ATTACK if a in RUNAWAY else fit_move(a,L,first) for a in moves(i)]
+        struct.pack_into('<6H',q,o+98,*mv); mp=max([act0[0x70+80*m] for m in mv if m]+[0])
+        st=list(st); st[1]=max(st[1],stat(i)[1],mp*3); q[o+38]=level; struct.pack_into('<7I',q,o+44,*st)
+        q[o+116],q[o+118]=rec; return sum(a!=b for a,b in zip(mv,moves(i)))
+    dice=random.Random(rng.random()) if strength=='wild' else None
+    def swing(L): return (2**dice.uniform(-.7,.25 if L<12 else .5),2**dice.uniform(-.4,.1 if L<12 else .3)) if dice else (1,1)      # HP, attack
+    def bent(st,w): st=list(st); st[0]=max(1,min(60000,round(st[0]*w[0]))); st[3]=max(1,round(st[3]*w[1])) if st[3] else 0; return st
+    def loot(i,src):                                      # +72 items, +76 rates, +78 always-drop flag belong to the slot
+        q[at[i]+72:at[i]+79]=p0[at[src]+72:at[src]+79] if src else bytes((0,0,0,0,7,7,0))
+    def put(g,src): out[0x6310+16*g:0x6320+16*g]=t0[0x6310+16*src:0x6320+16*src]
+    lead=lambda k:k if isinstance(k,int) else k[0]; where={}
+    for tab in (SOLO,MINI):                               # one boss for one boss: takes the slot's numbers exactly
+        for x,y in derange(list(tab),rng,tab.get if mode=='similar' else None).items():
+            a,b=group(lead(x))[0][0],group(lead(y))[0][0]; ch=0; sw=swing(tab[x])
+            for i in (b,)+PHASES.get(b,()): ch+=write(i,tab[x],p0[at[a]+38],bent(stat(a),sw),(p0[at[a]+116],p0[at[a]+118])); loot(i,a)
+            for g in (x if isinstance(x,tuple) else (x,)):
+                put(g,lead(y)); struct.pack_into('<H',out,0x6312+16*g,H(t0,0x6312+16*g)); where[g]=(a,b)
+            log.append((tab[x],lead(x),(a,),(b,),ch))
+    pool=[(p[at[j]+38],j) for i in sorted(wild) for j in (to.get(i,i),) if (i in to or i not in {122,210,211}) and j in wild and p[at[j]+34]!=6 and j not in METALS|AREA_MONSTERS and size[j][0]<=22 and size[j][1]<=460
+          and not set(struct.unpack_from('<6H',p,at[j]+98))&(RUNAWAY|{178,179,180})]
+    for x,y in derange(list(TEAM),rng,TEAM.get if mode=='similar' else None).items():
+        A,B=MAINS[x],MAINS[y]; L=TEAM[x]; S=lambda G,k,f:f(stat(i)[k] for i in G); turns=lambda G:sum(TURNS[p0[at[i]+116]] for i in G)
+        tri=p0[at[A[0]]+116] if len(B)==1 and len(A)==1 else 0 if len(B)>1 else 2 if len(A)<3 else 3
+        now=len(B)*TURNS[tri]; r=min(1.6,turns(A)/now); hit=(1+r)/2; ch=0
+        ratio=[S(A,0,sum)/S(B,0,sum),1,S(A,2,max)/S(B,2,max),S(A,3,max)/S(B,3,max)*hit,S(A,4,max)/S(B,4,max),S(A,5,sum)/S(B,5,sum),S(A,6,sum)/max(1,S(B,6,sum))]
+        w=swing(L); ratio[0]*=w[0]; ratio[3]*=w[1]; lv=p0[at[A[0]]+38]; scaled=lambda i:[max(1,round(v*f)) if v or k==6 else v for k,(v,f) in enumerate(zip(stat(i),ratio))]
+        for n,b in enumerate(B):
+            for i in (b,)+PHASES.get(b,()):
+                st=scaled(i)
+                if not S(B,6,sum): st[6]=round(S(A,6,sum)/len(B))
+                ch+=write(i,L,lv,st,(tri,p0[at[A[0]]+118])); loot(i,A[n] if n<len(A) else None)
+            for i in CREW.get(b,()): ch+=write(i,L,lv,scaled(i),(0,p0[at[i]+118]))
+        if len(A)>len(B):                                 # one boss replaces two: it carries both second items
+            for i in (B[0],)+PHASES.get(B[0],()): struct.pack_into('<H',q,at[i]+72,H(p0,at[A[1]]+74)); q[at[i]+76]=p0[at[A[1]]+77]
+        put(x,y); names=list(B)
+        if y in HIRED:
+            near=sorted((abs(l-(L-2)),j) for l,j in pool); near=[j for d,j in near if d<=max(5,near[5][0])]; u,v=rng.sample(near,2)
+            o=0x70+80*HIRED[y]; struct.pack_into('<H',act,o+48,H(p0,at[u]+32)); struct.pack_into('<H',act,o+56,H(p0,at[v]+32)); names+=[u,v]
+            if y==55:
+                for j,m in ((0,v),(2,u)): struct.pack_into('<H',out,0x6310+16*x+4*j,m)
+        where[x]=(A[0],B[0]); log.append((L,x,A,tuple(names),ch))
+    n=struct.unpack_from('<I',spot,0)[0]; o=4             # fixed standing places: battle, cameras, count, then 32 bytes per monster
+    for _ in range(n):
+        num,cnt=struct.unpack_from('<I',spot,o)[0],struct.unpack_from('<I',spot,o+12)[0]; g=num-9001+31
+        if g in where:
+            a,b=where[g]; assert cnt==1 and H(spot,o+16)==a
+            if g in TEAM: struct.pack_into('<I',spot,o,1)  # several may stand here: let the game line them up as usual
+            else: struct.pack_into('<I',spot,o+16,b)
+        o+=16+32*cnt
+    return bytes(q),bytes(out),bytes(act),bytes(spot),sorted(log)
+
+ELF=0xaf000; NAMES=ELF+0x3c77b0-0x100000+0x180; SPARE=ELF+0x2d2830   # program file in the ISO; table choosing the victory text; unused comment
+def victory_text(disc):
+    """Four fights hard-code the loser's name ("Evil Jessica is defeated."); let them use the ordinary text, which names whoever was fought.
+    The program file's XOR checksum is kept the same, because emulators use it to recognise the game."""
+    out=[]; fix=0
+    for n in (9014,9015,9016,9030):
+        o=NAMES+4*(n-9001); w,=struct.unpack('<I',disc.read(o,4)); assert w in (0x361690,0x3616a8,0x3616c0); out.append((o,struct.pack('<I',0x3616ec))); fix^=w^0x3616ec
+    w,=struct.unpack('<I',disc.read(SPARE,4)); return out+[(SPARE,struct.pack('<I',w^fix))]
+def places(disc):
+    o,z=disc.idx['map/map10_1.cfg']
+    return {a:b.strip() for a,b in re.findall(r'^M "([^"]+)", *"([^"]*)"',disc.read(o,z).decode('latin1'),re.M)}
+
+def build(disc,seed,opt=None):
+    opt=dict(PRESETS['peak'],**(opt or {})); on=lambda k:opt[k]!='off'
+    for k,v in opt.items():
+        if k not in SETTINGS or v not in SETTINGS[k]: sys.exit(f'unknown setting {k}={v}')
+    """Returns (patches, spoiler lines)."""
+    items=load_items(disc); patches=[]; log=[]
+    R=lambda part:random.Random(f'{seed}:{part}')
+    put=lambda name,data:patches.extend((o,data[:z]) for o,z in disc.where(name))
+    dat=disc.table('itemdat2.bin'); odat=dat
+    base=[(struct.unpack_from('<H',dat,0x40+48*k)[0],struct.unpack_from('<I',dat,0x44+48*k)[0]) for k in range(struct.unpack_from('<I',dat)[0])]; worth=dict(base).__getitem__
+    if on('shops'):
+        old=disc.read(SHOP_BIN+PRICE_FN-OVL,PRICE_LEN)
+        if not old.startswith(OLD_FN): sys.exit('shop code is not what was expected')
+        tab,dat,g=roll_shops(items,disc.table('shoplist1.bin'),dat,R('shops'),opt['shops'],opt['shops_cursed'])
+        put('shoplist1.bin',tab); patches.append((SHOP_BIN+PRICE_FN-OVL,price_code()))
+        shoplog=['','SHOPS (number, was, now, price)']+[f"{k:3} {items[a]['name']:22} -> {items[b]['name']:24} {c}g" for k,a,b,c in g]
+    if on('gear'):
+        par=disc.table('p_paramlist6.bin'); new,g=roll_gear(items,par,R('gear'),opt['gear'],opt['gear_cursed'],opt['gear_fill']); put('p_paramlist6.bin',new); log+=['','STARTING GEAR']+g
+        if opt['gear_resale']: dat=cap_gear_resale(par,new,dat)
+    if on('shops'): log+=shoplog
+    if dat!=odat: put('itemdat2.bin',dat)
+    mon=omon=disc.table('btl_monster_param_10.bin'); mname=lambda i,at={}: at.setdefault(i,next(omon[o:o+32].split(b'\0')[0].decode('latin1') for o in range(80,80+128*603,128) if struct.unpack_from('<H',omon,o+122)[0]==i))
+    lives={}; tile=disc.table('tiledata_10.bin'); otile=tile
+    if on('monsters'):
+        mon,tile,hab,lives,g=roll_monsters(disc,mon,R('monsters'),not on('bosses'),opt['monsters'],opt['strength'],opt['metals'],opt['mimics']); put('habitat_2.bin',hab)
+        log+=['','MONSTERS (area level, was, now)']+[f'{L:3} {mname(x):22} -> {mname(y)}'+(f'  ({n} moves adjusted)' if n else '') for L,x,y,n in g]
+    if on('drops'):
+        mon,g=roll_drops(disc,items,mon,R('drops'),opt['drops'],worth); log+=['','MONSTER DROPS (monster, was, now)']+[f"{mname(i):22} {items[a]['name']:22} -> {items[b]['name']}" for i,a,b in g]
+    if on('bosses'):
+        mon,tile,act,spot,g=roll_bosses(disc,mon,tile,lives,R('bosses'),opt['bosses'],opt['boss_strength']); put('btl_action_def_18.bin',act); put('btl_eventinfo.bin',spot); patches+=victory_text(disc)
+        many=lambda v:' + '.join(mname(i) for i in v)
+        log+=['','BOSSES (strength, place in the story belongs to, now fought there)']+[f'{L:3} {many(a):22} -> {many(b)}'+(f'  ({n} moves adjusted)' if n else '') for L,_,a,b,n in g]
+    if tile!=otile: put('tiledata_10.bin',tile)
+    if mon!=omon: put('btl_monster_param_10.bin',mon)
+    if on('loot'):
+        new,g=roll_loot(disc.table('treasurelist4.cfg'),R('loot'),opt['loot'],items,worth); pl=places(disc)
+        for o,z in disc.where('treasurelist4.cfg'): patches.append((o,new[:z]))
+        say=lambda p:items[p[1]]['name'] if p[0]==0 else f'{p[1]} gold' if p[0]==1 else f'Dungeon map #{p[1]}' if p[0]==2 else f'MIMIC (type {p[1]})'
+        def where(n):
+            a=n.split('-')[0]; return 'World map' if a=='f01' else pl.get(a) or a
+        lk={1:" [Thief's Key]",2:' [Magic Key]'}
+        log+=['','WORLD LOOT']+[f'{where(n)+" ("+n+")"+lk.get(l,""):62} {say(a):22} -> {say(b)}' for n,l,a,b in g]
+    return patches,log
+
+def describe(seed,opt):
+    """One line that is enough to make the same game again."""
+    name=preset_of(opt)
+    if name!='custom': return f'Seed {seed}, {TITLES[name]} (--seed {seed} --preset {name})'
+    return f'Seed {seed}, Custom (--seed {seed} --set '+' '.join(f'{k}={str(v).lower()}' for k,v in opt.items())+')'
+TABLES=('itemdat2.bin','shoplist1.bin','p_paramlist6.bin','btl_monster_param_10.bin','tiledata_10.bin','habitat_2.bin','btl_action_def_18.bin','btl_eventinfo.bin','treasurelist4.cfg')
+def fingerprint(disc):
+    """Covers the program file and every table the randomizer reads or changes."""
+    h=hashlib.sha256(disc.read(ELF,2960032)+disc.read(*INDEX)+disc.read(SHOP_BIN+PRICE_FN-OVL,PRICE_LEN))
+    for n in TABLES:
+        for o,z in disc.where(n): h.update(disc.read(o,z))
+    return h.hexdigest()
+def open_game(path):
+    """Opens the player's ISO for reading, or stops with a message that says what is wrong with it."""
+    if not os.path.isfile(path): sys.exit('That file was not found. Is the drive it is on connected?')
+    size=os.path.getsize(path)
+    with open(path,'rb') as f: head=f.read(16); f.seek(0x8000); cd=f.read(6)
+    if head[:8]==b'MComprHD' or head[:4] in (b'CISO',b'ZISO') or head[:2] in (b'\x1f\x8b',b'PK',b'7z'): sys.exit('That file is compressed. Please convert or extract it to a plain .iso first.')
+    if cd!=b'\x01CD001': sys.exit('That file is not a plain PS2 .iso.')
+    if size!=SIZE: sys.exit('That is not a full US copy of Dragon Quest VIII (SLUS-21207): the size is different. Other regions and incomplete copies do not work.')
+    try: disc=Disc(path); good=fingerprint(disc)==CLEAN
+    except Exception: good=False
+    if not good: sys.exit('That copy of the game has been changed, for example by a randomizer. Please choose your original, unmodified .iso.')
+    return disc
+def create(source,seed,opt,out=None,progress=None,spoilers=None):
+    """Makes one randomized copy and its spoiler list; returns both paths."""
+    disc=open_game(source); patches,log=build(disc,seed,opt)
+    out=out or os.path.join(ROMS,f'Dragon Quest VIII - {TITLES[preset_of(opt)]} {seed}.iso'); write_iso(source,out,patches,progress)
+    spoilers=spoilers or os.path.join(HERE,'spoilers'); os.makedirs(spoilers,exist_ok=True); sp=os.path.join(spoilers,os.path.basename(out)[:-4]+'.txt')
+    with open(sp,'w',encoding='utf-8') as f: f.write('\n'.join([describe(seed,opt)]+log)+'\n')
+    return out,sp
+def main():
+    a=argparse.ArgumentParser(); a.add_argument('--seed',type=int); a.add_argument('--preset',choices=list(PRESETS),default='peak')
+    a.add_argument('--set',nargs='*',default=[],metavar='NAME=VALUE',help='; '.join(f"{k}: {', '.join(str(x).lower() for x in v)}" for k,v in SETTINGS.items()))
+    a.add_argument('--source',default=SRC); a.add_argument('--out'); a.add_argument('--dry-run',action='store_true',help='only show the spoiler list'); o=a.parse_args()
+    opt=dict(PRESETS[o.preset])
+    for x in o.set:
+        k,_,v=x.partition('='); ok={str(c).lower():c for c in SETTINGS.get(k,())}
+        if v not in ok: sys.exit(f'unknown setting {x}')
+        opt[k]=ok[v]
+    seed=o.seed if o.seed is not None else random.SystemRandom().randrange(10**9)
+    if o.dry_run: print(describe(seed,opt),*build(open_game(o.source),seed,opt)[1],sep='\n'); return
+    out,sp=create(o.source,seed,opt,o.out); print(describe(seed,opt)); print('Wrote',out); print('Spoilers:',sp)
+if __name__=='__main__': main()

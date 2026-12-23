@@ -1,0 +1,22 @@
+DRAGON QUEST VIII RANDOMIZER
+============================
+For the US PlayStation 2 version (SLUS-21207). You need your own copy of the
+game as a plain .iso file. No game files are included.
+
+1. Open "DQ8 Randomizer".
+2. Choose your game .iso. It is only read, never changed.
+3. Pick a style, and fine-tune it if you like.
+4. Press "Randomize!".
+
+The new game is saved in "Randomized Games" in this folder (or wherever you
+choose), and a list of everything that moved is saved in "Spoiler Lists".
+Each game needs about 4.5 GB. Play it in PCSX2 like any other PS2 game, and
+start a New Game to get the new starting gear.
+
+The same seed and settings always make the same game, so friends with the same
+version of the randomizer can play the same one.
+
+Uninstalling keeps your randomized games and spoiler lists.
+
+This is a fan-made tool. It is not affiliated with Square Enix or Level-5.
+It is built with Python (see PYTHON-LICENSE.txt in randomizer_files).

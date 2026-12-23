@@ -1,0 +1,16 @@
+# Only the files listed here are ever uploaded. Everything else in the work folder
+# (extracted game files, ISOs, spoilers, emulator data, build tools) stays private.
+/*
+!/.gitignore
+!/README.md
+!/dq8rando.py
+!/dq8rando_gui.py
+!/packaging/
+!/tools/
+/tools/*
+!/tools/hd6.py
+!/tools/test_monsters.py
+!/tools/test_rando.py
+!/tools/verify_iso.py
+__pycache__/
+*.iso

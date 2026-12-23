@@ -6,6 +6,21 @@ Makes a randomized copy of **Dragon Quest VIII: Journey of the Cursed King** for
 
 > **No game files are included.** You need your own US copy of the game as a plain `.iso` file. Please do not ask for one here.
 
+## What it looks like
+
+All from one game (Peak Randomization, seed 20261222):
+
+| | |
+|---|---|
+| ![Item screen showing a level 1 Hero with a Liquid Metal Sword](packaging/images/shot-gear.jpg) | ![Hero doing 62 damage to a slime](packaging/images/shot-damage.jpg) |
+| **Random starting gear.** A level 1 Hero with a Liquid Metal Sword... | ...so the first slime in the game takes 62 damage. It had about 6 HP. |
+| ![The first weapon shop selling a Dragon Slayer for 270 gold](packaging/images/shot-shop.jpg) | ![Candy cats, sileni and hawk men facing the party](packaging/images/shot-wild.jpg) |
+| **Random shops.** The first weapon shop has a Dragon Slayer for 270 gold, and it is a downgrade. | **Random monsters**, scaled to where you meet them. These replace the slimes, candy cats and bunicorns around the first town. |
+| ![A sea dragon attacking Yangus](packaging/images/shot-boss1.jpg) | ![Marcello facing a level 1 party](packaging/images/shot-boss2.jpg) |
+| **Random bosses.** A sea dragon takes the hammerhood's early boss fight... | ...and Marcello stands in for Geyzer. |
+
+The monster and boss pictures were set up with a test tool that jumps straight to a fight, so the background and party level are not what you would see in a normal playthrough. The sharper graphics come from [PCSX2](https://pcsx2.net) upscaling and a fan-made HD texture pack by HuffleScuf and 1vierock, which are not part of the randomizer.
+
 ## Install
 
 Download the installer for your system from the [latest release](../../releases/latest).

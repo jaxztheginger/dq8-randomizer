@@ -33,11 +33,48 @@ Each randomized game takes about 4.5 GB, so pick a drive with room.
 4. Click **Randomize!**
 5. Open the new `.iso` in [PCSX2](https://pcsx2.net) like any other PS2 game, and start a **New Game** to get your new starting gear.
 
-Games are saved in `Randomized Games` in the install folder, unless you choose another place. A list of everything that moved is saved in `Spoiler Lists`.
-
-**Freeing up space:** tick **Delete my older randomized games when the new one is ready** to keep only the newest, or use **Delete all randomized games...** to remove them all. Both look only in the default folder and your chosen save folder, and only delete games this program made. Your original and all other files are left alone. To keep a favorite, rename it or move it somewhere else.
+Games are saved in `Randomized Games` in the install folder, unless you choose another place. They add up quickly, so see [Deleting old randomized games](#deleting-old-randomized-games). A list of everything that moved is saved in `Spoiler Lists`.
 
 To play the same game as a friend, use the same seed, the same settings, and the same version of the randomizer.
+
+## Deleting old randomized games
+
+Each randomized game takes about 4.2 GB, so they add up quickly. There are two ways to clear them out, both just above the **Randomize!** button:
+
+- **Delete my older randomized games when the new one is ready** (checkbox, off by default). Each time you make a game, the older ones are deleted, but only after the new one is finished. If you cancel or something goes wrong, nothing is deleted. You need room for the new game before the old ones go.
+- **Delete all randomized games...** (button). Shows a list of what it found and how much space you will get back, and asks before deleting anything.
+
+Deleted games do not go to the trash or Recycle Bin. You can make the same game again with its seed and settings, which are on the first line of its spoiler list. Spoiler lists are never deleted.
+
+### Where it looks
+
+Only in these two folders, and not in any folders inside them:
+
+1. The default folder: `Randomized Games`, in the folder where you installed the randomizer.
+2. The folder currently shown next to **Save games in**.
+
+### What it looks for
+
+A file is only deleted if **both** of these are true:
+
+1. **It still has the name the randomizer gave it**, such as `Dragon Quest VIII - Peak Randomization 123456.iso`. The style can be Full Balance, Peak Randomization, Utter Chaos, or Custom, followed by the seed.
+2. **Its contents are a changed copy of Dragon Quest VIII.** The program checks inside the file, not just the name.
+
+Your original game, your other games, and all other files are left alone.
+
+### Keeping a game you like
+
+**Rename it or move it to another folder**, and the delete options will not touch it. Adding a word to the name is enough: `Dragon Quest VIII - Peak Randomization 123456 KEEP.iso`.
+
+### Games it will miss
+
+The same rule works the other way around: **the randomizer cannot find games you have renamed or moved, so they keep taking up space until you delete them yourself.** This includes:
+
+- Games you renamed, even slightly.
+- Games you moved to another folder or drive, or into a folder inside your save folder.
+- Games in a folder you used before. If you change **Save games in**, the old folder is no longer checked. To clear it out, choose that folder again and click **Delete all randomized games...**
+
+If you are low on space, look for leftover `.iso` files of about 4.2 GB in those places. Be careful not to delete your original game, which is the same size.
 
 ## What gets randomized
 
@@ -69,7 +106,7 @@ This is an early version. Every randomized story fight has been started and won 
 
 ## Uninstall
 
-Use Windows' installed apps list, or `Uninstall.sh` in the install folder on Linux. Your randomized games and spoiler lists are kept.
+Use Windows' installed apps list, or `Uninstall.sh` in the install folder on Linux. Your randomized games and spoiler lists are kept. To free that space too, [delete the games](#deleting-old-randomized-games) before you uninstall.
 
 ## For developers
 

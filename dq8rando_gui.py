@@ -239,9 +239,9 @@ class Window(Base):
     def delete_all(s):
         if s.busy or s.asking: return
         g=R.made_games(s.folders(),s.source)
-        if not g: s.links.pack_forget(); s.say('There are no randomized games in your save folder or the default folder.'); return
+        if not g: s.links.pack_forget(); s.say('No randomized games found in your save folder or the default folder. Games you renamed or moved are not included.'); return
         names='\n'.join(os.path.basename(p)[:-4] for p in g[:10])+(f'\n...and {len(g)-10} more' if len(g)>10 else '')
-        if messagebox.askyesno(TITLE,f'Permanently delete {"this randomized game" if len(g)==1 else f"these {len(g)} randomized games"} and free {len(g)*R.SIZE/1e9:.1f} GB?\n\n{names}\n\nYour original game, other files, and spoiler lists are kept.',parent=s,icon='warning',default='no'):
+        if messagebox.askyesno(TITLE,f'Permanently delete {"this randomized game" if len(g)==1 else f"these {len(g)} randomized games"} and free {len(g)*R.SIZE/1e9:.1f} GB?\n\n{names}\n\nGames you renamed or moved are not included. Your original game, other files, and spoiler lists are kept.',parent=s,icon='warning',default='no'):
             s.links.pack_forget(); done,bad=R.delete_games(g,s.source); s.say(s.told(done,bad),BAD if bad else GOOD)
     def work(s,src,seed,opt,out,clean):                       # runs beside the window; only leaves its result behind
         try:

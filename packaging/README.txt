@@ -13,10 +13,19 @@ choose), and a list of everything that moved is saved in "Spoiler Lists".
 Each game needs about 4.5 GB. Play it in PCSX2 like any other PS2 game, and
 start a New Game to get the new starting gear.
 
-To free up space, use the delete options above the Randomize! button. They only
-delete games this program made, in the default folder and your chosen folder.
-To keep a favorite, rename it or move it somewhere else.
+DELETING OLD GAMES
+Use the checkbox or the button above "Randomize!". They look only in
+"Randomized Games" in this folder and in the folder shown next to "Save games
+in", not in folders inside them. They delete only changed copies of Dragon
+Quest VIII that still have the name the randomizer gave them.
 
+To KEEP a game, rename it or move it to another folder.
+
+This also means that games you renamed or moved are NOT found, and neither are
+games in a save folder you used before. They keep taking up about 4.2 GB each
+until you delete them yourself. Deleted games do not go to the Recycle Bin.
+
+SHARING
 The same seed and settings always make the same game, so friends with the same
 version of the randomizer can play the same one.
 

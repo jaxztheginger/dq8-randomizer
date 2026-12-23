@@ -5,7 +5,7 @@ import tkinter as tk, tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 import dq8rando as R
 
-NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.0'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
+NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.0.1'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
 BASE=os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__)); GAMES='Randomized Games'; SPOILERS='Spoiler Lists'; PARTS='randomizer_files'
 FILES=getattr(sys,'_MEIPASS',os.path.join(BASE,'packaging'))
 BG,PANEL,LINE,FG,DIM,GOLD,INK,BAD,GOOD='#101a33','#1a2747','#3a4a78','#f2f4fb','#aab5d3','#f5c542','#1c1600','#ff9d8a','#8fe0a0'
@@ -51,6 +51,8 @@ class Base(tk.Tk):
             try: ctypes.windll.shcore.SetProcessDpiAwareness(1); ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('DQ8Randomizer')
             except (OSError,AttributeError): pass
         super().__init__(className=NAME.replace(' ','')); s.withdraw(); s.title(title); s.configure(bg=BG); s.k=max(1.0,s.winfo_fpixels('1i')/96)
+        room=max(.8,(s.winfo_screenheight()-90)/745)                 # the main window is about 745 high at normal size
+        if room<s.k: s.k=room; s.tk.call('tk','scaling',room*96/72)    # small screen or large text: shrink to fit
         fam=tkfont.nametofont('TkDefaultFont').actual('family') if not WIN else 'Segoe UI'
         for n in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'): tkfont.nametofont(n).configure(family=fam,size=10)
         s.bold=(fam,11,'bold'); s.big=(fam,17,'bold'); s.small=(fam,9)
@@ -85,7 +87,7 @@ class Base(tk.Tk):
                 if .2<=x<=.82: im.put(INK,to=(i,max(1,round((y-.09)*n)),i+1,round((y+.09)*n)+1))
         return im
     def show(s):
-        s.update_idletasks(); w,h=s.winfo_reqwidth(),s.winfo_reqheight(); s.geometry(f'+{max(0,(s.winfo_screenwidth()-w)//2)}+{max(0,(s.winfo_screenheight()-h)//2-s.px(20))}'); s.resizable(False,False); s.deiconify()
+        s.update_idletasks(); w,h=s.winfo_reqwidth(),s.winfo_reqheight(); s.geometry(f'+{max(0,(s.winfo_screenwidth()-w)//2)}+{max(0,(s.winfo_screenheight()-h)//2-s.px(20))}'); s.resizable(False,False); s.least=(w,h); s.deiconify(); s.update()
     def ask(s,kind,start,title):
         """File or folder dialog; on Linux the desktop's own one where there is one."""
         start=start if start and os.path.exists(start) else os.path.expanduser('~'); d=start if os.path.isdir(start) else os.path.dirname(start)
@@ -146,10 +148,18 @@ class Window(Base):
         s.e_seed=ttk.Entry(r,textvariable=s.v_seed,width=20); s.e_seed.pack(side='left'); b=ttk.Button(r,text='New seed',command=s.dice); b.pack(side='left',padx=p(8)); s.locked+=[b,s.e_seed]
         ttk.Label(r,text='The same seed and settings always make the same game.',style='Dim.TLabel',font=s.small).pack(side='left')
         s.go=ttk.Button(f,text='Randomize!',style='Go.TButton',command=s.start); s.go.grid(row=8,column=0,columnspan=3,sticky='ew')
-        s.foot=ttk.Frame(f,height=p(74)); s.foot.grid(row=9,column=0,columnspan=3,sticky='ew',pady=(p(8),0)); s.foot.pack_propagate(False)
+        s.foot=ttk.Frame(f); s.foot.grid(row=9,column=0,columnspan=3,sticky='new',pady=(p(8),0)); f.rowconfigure(9,weight=1)
         s.bar=ttk.Progressbar(s.foot,maximum=1.0); s.msg=ttk.Label(s.foot,wraplength=p(720),justify='left'); s.msg.pack(anchor='w'); s.links=ttk.Frame(s.foot)
         for t,fn in (('Open games folder',lambda:open_path(os.path.dirname(s.game))),('Open spoiler list',lambda:open_path(s.spoiler))): ttk.Button(s.links,text=t,command=fn).pack(side='left',padx=(0,p(8)))
-        s.protocol('WM_DELETE_WINDOW',s.closing); s.dice(); s.show_opt(); s.set_source(s.source); s.show(); (s.go if s.good else s.first).focus_set()
+        s.protocol('WM_DELETE_WINDOW',s.closing); s.dice(); s.show_opt(); s.set_source(s.source)
+        s.update_idletasks(); f.rowconfigure(9,minsize=2*tkfont.nametofont('TkDefaultFont').metrics('linespace')+s.links.winfo_reqheight()+p(24))   # room for a two-line message and the buttons, at any text size
+        s.show(); s.resizable(True,True); s.fit(); f.bind('<Configure>',s.fit); (s.go if s.good else s.first).focus_set()
+    def fit(s,e=None):
+        """Text follows the width of the window, and the window never gets too small for what is in it."""
+        s.msg.configure(wraplength=max(s.px(300),s.foot.winfo_width()-s.px(4))); s.check.configure(wraplength=max(s.px(300),s.foot.winfo_width()-s.px(140)))
+        for c in s.cards.values(): c.d.configure(wraplength=max(s.px(150),c.winfo_width()-s.px(32)))
+        s.update_idletasks(); w,h=s.least; h=max(h,s.winfo_reqheight()); s.minsize(w,h)
+        if s.winfo_height()<h and s.winfo_height()>1: s.geometry(f'{max(w,s.winfo_width())}x{h}')
     # settings that are remembered
     def load(s):
         try:

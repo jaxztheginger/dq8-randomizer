@@ -54,7 +54,7 @@ To play the same game as a friend, use the same seed, the same settings, and the
 
 ## Skipping the opening cutscene
 
-Tick **Skip the opening cutscene** (off by default) and a new game goes straight from naming your Hero to the clearing, with you in control. The story picks up as usual from there: talk to Yangus, fight the slimes, and ride into Farebury.
+Tick **Skip the opening cutscene** (off by default) and a new game goes straight from naming your Hero to the clearing, with you in control. The story picks up as usual from there: talk to Yangus, fight the slimes, and ride into Farebury. The screen may stay black for several seconds while the clearing loads, which is normal.
 
 It does not change what a seed gives you, so you and a friend can play the same seed whether or not you both skip it. These games have `(no intro)` in their file name. On the command line, add `--skip-intro`.
 

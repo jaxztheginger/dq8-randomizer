@@ -13,6 +13,11 @@ choose), and a list of everything that moved is saved in "Spoiler Lists".
 Each game needs about 4.5 GB. Play it in PCSX2 like any other PS2 game, and
 start a New Game to get the new starting gear.
 
+SKIPPING THE OPENING CUTSCENE
+Tick "Skip the opening cutscene" and a new game goes straight to the tutorial
+clearing. The screen may stay black for several seconds while it loads, which
+is normal. It does not change what a seed gives you.
+
 DELETING OLD GAMES
 Use the checkbox or the button above "Randomize!". They look only in
 "Randomized Games" in this folder and in the folder shown next to "Save games

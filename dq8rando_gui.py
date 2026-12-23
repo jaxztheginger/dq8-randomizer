@@ -5,7 +5,7 @@ import tkinter as tk, tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 import dq8rando as R
 
-NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.1'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
+NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.2'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
 BASE=os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__)); GAMES='Randomized Games'; SPOILERS='Spoiler Lists'; PARTS='randomizer_files'
 FILES=getattr(sys,'_MEIPASS',os.path.join(BASE,'packaging'))
 BG,PANEL,LINE,FG,DIM,GOLD,INK,BAD,GOOD='#101a33','#1a2747','#3a4a78','#f2f4fb','#aab5d3','#f5c542','#1c1600','#ff9d8a','#8fe0a0'
@@ -115,6 +115,26 @@ class Card(tk.Frame):
         for w in (s,s.t,s.d): w.configure(bg=c)
         s.configure(highlightbackground=GOLD if on else LINE,highlightcolor='#ffe08a' if on else FG); s.t.configure(fg=GOLD if on else FG); s.d.configure(fg=FG if on else DIM)
 
+class Tip:
+    """A short explanation that shows while the mouse rests on something."""
+    def __init__(s,app,text,*on):
+        s.app,s.text,s.box,s.due=app,text,None,None
+        for w in on:
+            w.bind('<Enter>',s.soon,add='+')
+            for e in ('<Leave>','<ButtonPress>','<Destroy>'): w.bind(e,s.hide,add='+')
+    def soon(s,e): s.hide(); s.due=s.app.after(450,s.show,e.widget)
+    def show(s,w):
+        s.due=None; p=s.app.px; b=s.box=tk.Toplevel(s.app,bg=GOLD); b.withdraw(); b.overrideredirect(True)
+        tk.Label(b,text=s.text,bg=PANEL,fg=FG,font=s.app.small,justify='left',wraplength=p(380),padx=p(10),pady=p(8)).pack(padx=1,pady=1)
+        b.update_idletasks(); x=min(w.winfo_rootx(),b.winfo_screenwidth()-b.winfo_reqwidth()-p(8)); y=w.winfo_rooty()-b.winfo_reqheight()-p(6)
+        if y<0: y=w.winfo_rooty()+w.winfo_height()+p(6)
+        b.geometry(f'+{max(0,x)}+{y}'); b.deiconify(); b.lift()
+    def hide(s,e=None):
+        if s.due: s.app.after_cancel(s.due); s.due=None
+        if s.box: s.box.destroy(); s.box=None
+SKIP_TIP=('Skips the long opening cutscene. After you name your Hero, the game goes straight to the tutorial clearing with you in control.\n\n'
+          'Note: the screen may stay black for several seconds while the clearing loads. This is normal.')
+
 class Cancelled(Exception): pass
 
 class Window(Base):
@@ -149,7 +169,7 @@ class Window(Base):
         ttk.Label(r,text='The same seed and settings always make the same game.',style='Dim.TLabel',font=s.small).pack(side='left')
         r=ttk.Frame(f); r.grid(row=8,column=0,columnspan=3,sticky='ew',pady=(0,p(4)))
         a=ttk.Checkbutton(r,text='Skip the opening cutscene',variable=s.v_skip,style='Plain.TCheckbutton',command=s.save); a.pack(side='left'); s.locked.append(a)
-        ttk.Label(r,text='A new game starts in the clearing. Does not change what a seed gives you.',style='Dim.TLabel',font=s.small).pack(side='left',padx=p(8))
+        b=ttk.Label(r,text='A new game starts in the clearing. Does not change what a seed gives you.',style='Dim.TLabel',font=s.small); b.pack(side='left',padx=p(8)); Tip(s,SKIP_TIP,a,b)
         r=ttk.Frame(f); r.grid(row=9,column=0,columnspan=3,sticky='ew',pady=(0,p(10)))
         a=ttk.Checkbutton(r,text='Delete my older randomized games when the new one is ready',variable=s.v_old,style='Plain.TCheckbutton',command=s.save); a.pack(side='left')
         b=ttk.Button(r,text='Delete all randomized games...',command=s.delete_all); b.pack(side='right'); s.locked+=[a,b]

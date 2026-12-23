@@ -5,7 +5,7 @@ import tkinter as tk, tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 import dq8rando as R
 
-NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.0.1'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
+NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.1'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
 BASE=os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__)); GAMES='Randomized Games'; SPOILERS='Spoiler Lists'; PARTS='randomizer_files'
 FILES=getattr(sys,'_MEIPASS',os.path.join(BASE,'packaging'))
 BG,PANEL,LINE,FG,DIM,GOLD,INK,BAD,GOOD='#101a33','#1a2747','#3a4a78','#f2f4fb','#aab5d3','#f5c542','#1c1600','#ff9d8a','#8fe0a0'
@@ -51,7 +51,7 @@ class Base(tk.Tk):
             try: ctypes.windll.shcore.SetProcessDpiAwareness(1); ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('DQ8Randomizer')
             except (OSError,AttributeError): pass
         super().__init__(className=NAME.replace(' ','')); s.withdraw(); s.title(title); s.configure(bg=BG); s.k=max(1.0,s.winfo_fpixels('1i')/96)
-        room=max(.8,(s.winfo_screenheight()-90)/745)                 # the main window is about 745 high at normal size
+        room=max(.8,(s.winfo_screenheight()-90)/785)                 # the main window is about 785 high at normal size
         if room<s.k: s.k=room; s.tk.call('tk','scaling',room*96/72)    # small screen or large text: shrink to fit
         fam=tkfont.nametofont('TkDefaultFont').actual('family') if not WIN else 'Segoe UI'
         for n in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'): tkfont.nametofont(n).configure(family=fam,size=10)
@@ -74,7 +74,7 @@ class Base(tk.Tk):
         s.ticks=[s.tick(on,off) for on,off in ((0,0),(1,0),(0,1),(1,1))]; a,b,c,d=s.ticks
         t.element_create('Tick.indicator','image',a,('disabled','selected',d),('disabled',c),('selected',b),sticky='w',width=p(25))
         t.layout('TCheckbutton',[('Checkbutton.focus',{'sticky':'nswe','children':[('Checkbutton.padding',{'sticky':'nswe','children':[('Tick.indicator',{'side':'left','sticky':''}),('Checkbutton.label',{'side':'left','sticky':'nswe'})]})]})])
-        t.configure('TCheckbutton',background=PANEL,padding=p(2)); t.map('TCheckbutton',background=[('active',PANEL)])
+        t.configure('TCheckbutton',background=PANEL,padding=p(2)); t.map('TCheckbutton',background=[('active',PANEL)]); t.configure('Plain.TCheckbutton',background=BG); t.map('Plain.TCheckbutton',background=[('active',BG)])
         s.unbind_class('TCombobox','<MouseWheel>'); s.unbind_class('TCombobox','<Button-4>'); s.unbind_class('TCombobox','<Button-5>')   # scrolling must not change a setting
         s.bind_class('TEntry','<Control-a>',lambda e:(e.widget.select_range(0,'end'),e.widget.icursor('end'),'break')[2])
     def px(s,n): return round(n*s.k)
@@ -120,7 +120,7 @@ class Cancelled(Exception): pass
 class Window(Base):
     def __init__(s,base=BASE):
         super().__init__(TITLE); s.base=base; s.cfg=os.path.join(base,'settings.json'); p=s.px; s.busy=False; s.stop=False; s.good=False; s.asking=False; s.frac=0; s.result=None; s.game=s.spoiler=None
-        s.source=''; s.out=os.path.join(base,GAMES); s.opt=dict(R.PRESETS['peak']); s.load()
+        s.source=''; s.out=os.path.join(base,GAMES); s.opt=dict(R.PRESETS['peak']); s.v_old=tk.BooleanVar(value=False); s.load()
         f=ttk.Frame(s,padding=(p(20),p(14),p(20),p(16))); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1); s.locked=[]
         ttk.Label(f,text=TITLE,font=s.big,foreground=GOLD).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,p(10)))
         s.v_src=tk.StringVar(); s.v_out=tk.StringVar(value=s.out); s.v_seed=tk.StringVar()
@@ -147,12 +147,15 @@ class Window(Base):
         r=ttk.Frame(f); r.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(p(12),p(10))); ttk.Label(r,text='Seed').pack(side='left',padx=(0,p(8)))
         s.e_seed=ttk.Entry(r,textvariable=s.v_seed,width=20); s.e_seed.pack(side='left'); b=ttk.Button(r,text='New seed',command=s.dice); b.pack(side='left',padx=p(8)); s.locked+=[b,s.e_seed]
         ttk.Label(r,text='The same seed and settings always make the same game.',style='Dim.TLabel',font=s.small).pack(side='left')
-        s.go=ttk.Button(f,text='Randomize!',style='Go.TButton',command=s.start); s.go.grid(row=8,column=0,columnspan=3,sticky='ew')
-        s.foot=ttk.Frame(f); s.foot.grid(row=9,column=0,columnspan=3,sticky='new',pady=(p(8),0)); f.rowconfigure(9,weight=1)
+        r=ttk.Frame(f); r.grid(row=8,column=0,columnspan=3,sticky='ew',pady=(0,p(10)))
+        a=ttk.Checkbutton(r,text='Delete my older randomized games when the new one is ready',variable=s.v_old,style='Plain.TCheckbutton',command=s.save); a.pack(side='left')
+        b=ttk.Button(r,text='Delete all randomized games...',command=s.delete_all); b.pack(side='right'); s.locked+=[a,b]
+        s.go=ttk.Button(f,text='Randomize!',style='Go.TButton',command=s.start); s.go.grid(row=9,column=0,columnspan=3,sticky='ew')
+        s.foot=ttk.Frame(f); s.foot.grid(row=10,column=0,columnspan=3,sticky='new',pady=(p(8),0)); f.rowconfigure(10,weight=1)
         s.bar=ttk.Progressbar(s.foot,maximum=1.0); s.msg=ttk.Label(s.foot,wraplength=p(720),justify='left'); s.msg.pack(anchor='w'); s.links=ttk.Frame(s.foot)
         for t,fn in (('Open games folder',lambda:open_path(os.path.dirname(s.game))),('Open spoiler list',lambda:open_path(s.spoiler))): ttk.Button(s.links,text=t,command=fn).pack(side='left',padx=(0,p(8)))
         s.protocol('WM_DELETE_WINDOW',s.closing); s.dice(); s.show_opt(); s.set_source(s.source)
-        s.update_idletasks(); f.rowconfigure(9,minsize=2*tkfont.nametofont('TkDefaultFont').metrics('linespace')+s.links.winfo_reqheight()+p(24))   # room for a two-line message and the buttons, at any text size
+        s.update_idletasks(); f.rowconfigure(10,minsize=2*tkfont.nametofont('TkDefaultFont').metrics('linespace')+s.links.winfo_reqheight()+p(24))   # room for a two-line message and the buttons, at any text size
         s.show(); s.resizable(True,True); s.fit(); f.bind('<Configure>',s.fit); (s.go if s.good else s.first).focus_set()
     def fit(s,e=None):
         """Text follows the width of the window, and the window never gets too small for what is in it."""
@@ -166,10 +169,11 @@ class Window(Base):
             with open(s.cfg,encoding='utf-8') as f: d=json.load(f)
             s.source=str(d.get('source') or ''); s.out=str(d.get('out') or s.out); o=d.get('options') or {}
             if set(o)==set(R.SETTINGS) and all(o[k] in R.SETTINGS[k] for k in o): s.opt=o
+            s.v_old.set(d.get('delete_old') is True)
         except (OSError,ValueError,AttributeError,TypeError): pass
     def save(s):
         try:
-            with open(s.cfg,'w',encoding='utf-8') as f: json.dump({'source':s.source,'out':'' if s.out==os.path.join(s.base,GAMES) else s.out,'options':s.opt},f,indent=1)
+            with open(s.cfg,'w',encoding='utf-8') as f: json.dump({'source':s.source,'out':'' if s.out==os.path.join(s.base,GAMES) else s.out,'options':s.opt,'delete_old':s.v_old.get()},f,indent=1)
         except OSError: pass
     # choosing files
     def choose(s,*a):
@@ -219,7 +223,7 @@ class Window(Base):
         if os.path.exists(out) and R.preset_of(s.opt)!='custom': s.say('You already have this exact game. Press "New seed" to make a different one.',BAD); return
         while os.path.exists(out): out=os.path.join(s.out,f'{name} ({n}).iso'); n+=1
         s.save(); s.busy=True; s.stop=False; s.frac=0; s.result=None; s.hold(True); s.go.configure(text='Cancel'); s.bar['value']=0; s.bar.pack(fill='x',pady=(0,s.px(6)),before=s.msg); s.say('Making your game. This can take a few minutes on a slow drive.')
-        threading.Thread(target=s.work,args=(s.source,int(t),dict(s.opt),out),daemon=True).start(); s.after(100,s.poll)
+        threading.Thread(target=s.work,args=(s.source,int(t),dict(s.opt),out,s.v_old.get()),daemon=True).start(); s.after(100,s.poll)
     def hold(s,on):
         for w in s.locked: w.state(['disabled' if on else '!disabled'])
         for k,w in s.w.items(): w.state(['disabled' if on else '!disabled'])
@@ -227,8 +231,27 @@ class Window(Base):
     def progress(s,f):
         if s.stop and f<1: raise Cancelled
         s.frac=f
-    def work(s,src,seed,opt,out):                       # runs beside the window; only leaves its result behind
-        try: os.makedirs(os.path.dirname(out),exist_ok=True); s.game,s.spoiler=R.create(src,seed,opt,out,s.progress,os.path.join(s.base,SPOILERS)); s.result=(f'Done! "{os.path.basename(out)}" is ready to play. Start a New Game to get your new gear.',GOOD)
+    # deleting games: only ones this program made, only in the default folder and the chosen one
+    def folders(s): return [os.path.join(s.base,GAMES),s.out]
+    def told(s,done,bad):
+        t=f'Deleted {len(done)} randomized game{"s"*(len(done)!=1)}, freeing {len(done)*R.SIZE/1e9:.1f} GB.' if done else ''
+        return (t+(f' Could not delete {len(bad)}: close anything that is using {"it" if len(bad)==1 else "them"} and try again.' if bad else '')).strip()
+    def delete_all(s):
+        if s.busy or s.asking: return
+        g=R.made_games(s.folders(),s.source)
+        if not g: s.links.pack_forget(); s.say('There are no randomized games in your save folder or the default folder.'); return
+        names='\n'.join(os.path.basename(p)[:-4] for p in g[:10])+(f'\n...and {len(g)-10} more' if len(g)>10 else '')
+        if messagebox.askyesno(TITLE,f'Permanently delete {"this randomized game" if len(g)==1 else f"these {len(g)} randomized games"} and free {len(g)*R.SIZE/1e9:.1f} GB?\n\n{names}\n\nYour original game, other files, and spoiler lists are kept.',parent=s,icon='warning',default='no'):
+            s.links.pack_forget(); done,bad=R.delete_games(g,s.source); s.say(s.told(done,bad),BAD if bad else GOOD)
+    def work(s,src,seed,opt,out,clean):                       # runs beside the window; only leaves its result behind
+        try:
+            os.makedirs(os.path.dirname(out),exist_ok=True); s.game,s.spoiler=R.create(src,seed,opt,out,s.progress,os.path.join(s.base,SPOILERS)); text=f'Done! "{os.path.basename(out)}" is ready to play. Start a New Game to get your new gear.'; more=''
+            if clean:                                   # only now that the new game is safely finished
+                try:
+                    old=[p for p in R.made_games(s.folders(),src) if not os.path.samefile(p,out)]
+                    if old: more=' '+s.told(*R.delete_games(old,src))
+                except Exception as e: more=f' The older games could not be deleted: {e}'
+            s.result=(text+more,GOOD)
         except Cancelled: s.result=('Cancelled. No game was made.',FG)
         except SystemExit as e: s.result=(str(e),BAD)
         except PermissionError: s.result=('No game was made: this program is not allowed to write to that folder. Please choose another one.',BAD)
@@ -239,6 +262,7 @@ class Window(Base):
         if not s.result: s.after(100,s.poll); return
         s.busy=False; s.hold(False); s.go.configure(text='Randomize!'); s.go.state(['!disabled']); s.bar.pack_forget(); s.say(*s.result)
         if s.result[1]==GOOD: s.links.pack(anchor='w',pady=(s.px(8),0))
+        s.fit()
     def closing(s):
         if s.asking: return
         if s.busy: s.say('Still making your game. Please wait, or press Cancel first.'); return

@@ -35,6 +35,8 @@ Each randomized game takes about 4.5 GB, so pick a drive with room.
 
 Games are saved in `Randomized Games` in the install folder, unless you choose another place. A list of everything that moved is saved in `Spoiler Lists`.
 
+**Freeing up space:** tick **Delete my older randomized games when the new one is ready** to keep only the newest, or use **Delete all randomized games...** to remove them all. Both look only in the default folder and your chosen save folder, and only delete games this program made. Your original and all other files are left alone. To keep a favorite, rename it or move it somewhere else.
+
 To play the same game as a friend, use the same seed, the same settings, and the same version of the randomizer.
 
 ## What gets randomized

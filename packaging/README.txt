@@ -13,6 +13,10 @@ choose), and a list of everything that moved is saved in "Spoiler Lists".
 Each game needs about 4.5 GB. Play it in PCSX2 like any other PS2 game, and
 start a New Game to get the new starting gear.
 
+To free up space, use the delete options above the Randomize! button. They only
+delete games this program made, in the default folder and your chosen folder.
+To keep a favorite, rename it or move it somewhere else.
+
 The same seed and settings always make the same game, so friends with the same
 version of the randomizer can play the same one.
 

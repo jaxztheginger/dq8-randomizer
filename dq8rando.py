@@ -39,7 +39,11 @@ def neighbours(keys,value,rng,reach):
 class Disc:
     """Finds tables in the ISO. where(name) gives every copy: loose file and bin_ext2.pak member."""
     def __init__(s,path,base=None):
-        s.f=open(path,'rb'); s.idx={n.lower():(DATA+o*2048,z) for n,o,z in HD6(s.read(*INDEX)).files if n}
+        s.f=open(path,'rb')
+        try: s.load()
+        except BaseException: s.f.close(); raise
+    def load(s):
+        s.idx={n.lower():(DATA+o*2048,z) for n,o,z in HD6(s.read(*INDEX)).files if n}
         s.pak={}
         for pak in ('bin/bin_ext2.pak','chara/battle.pac'):          # battle.pac holds the encounter map the game really uses
             o,z=s.idx[pak]; d=s.read(o,z); p=0
@@ -95,7 +99,7 @@ def write_iso(src,out,patches,progress=None):
     if os.path.exists(out): sys.exit(f'{out} already exists, not overwriting')
     tmp=out+'.part'
     if os.path.realpath(src) in (os.path.realpath(out),os.path.realpath(tmp)): sys.exit('refusing to write to the original')
-    if shutil.disk_usage(os.path.dirname(out) or '.').free<SIZE+(1<<28): sys.exit('Not enough free space there: a randomized game needs about 4.5 GB.')
+    if shutil.disk_usage(os.path.dirname(out) or '.').free<SIZE+(1<<28): sys.exit('Not enough free space there: a randomized game needs about 4.5 GB. Deleting older randomized games makes room.')
     try:
         with open(src,'rb') as f, open(tmp,'wb') as g:
             done=0
@@ -491,6 +495,36 @@ def open_game(path):
     except Exception: good=False
     if not good: sys.exit('That copy of the game has been changed, for example by a randomizer. Please choose your original, unmodified .iso.')
     return disc
+def is_ours(path,source=''):
+    """True only for a game this program made: it has the name we give, and it holds a changed copy of the game.
+    An untouched disc, the chosen original, links, renamed games and every other file are never ours."""
+    if not re.fullmatch(r'Dragon Quest VIII - (%s) \d{1,18}( \(\d+\))?\.iso'%'|'.join(map(re.escape,TITLES.values())),os.path.basename(path)): return False
+    try:
+        if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path)!=SIZE: return False
+        if source and os.path.exists(source) and os.path.samefile(path,source): return False
+        d=Disc(path)
+        try: return fingerprint(d)!=CLEAN
+        finally: d.f.close()
+    except Exception: return False              # when in doubt, leave it alone
+def made_games(folders,source=''):
+    """The randomized games directly inside these folders."""
+    out={}
+    for d in folders:
+        try: names=sorted(os.listdir(d))
+        except OSError: continue
+        for n in names:
+            p=os.path.join(d,n)
+            if is_ours(p,source): out.setdefault(os.path.realpath(p),p)
+    return list(out.values())
+def delete_games(paths,source=''):
+    """Deletes them, checking each one again first. Returns (deleted, could not delete)."""
+    done,bad=[],[]
+    for p in paths:
+        try:
+            if not is_ours(p,source): raise OSError
+            os.remove(p); done.append(p)
+        except OSError: bad.append(p)
+    return done,bad
 def create(source,seed,opt,out=None,progress=None,spoilers=None):
     """Makes one randomized copy and its spoiler list; returns both paths."""
     disc=open_game(source); patches,log=build(disc,seed,opt)

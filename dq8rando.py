@@ -11,7 +11,7 @@ HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(
 from hd6 import HD6
 ROMS=os.path.expanduser('~/retrodeck/roms/ps2'); SRC=os.path.join(ROMS,'Dragon Quest VIII - Journey of the Cursed King.iso')
 SIZE=4180148224; DATA=0x8a90e000; INDEX=(0x439000,188732)      # ISO size; DATA.DAT and DATA.HD6 in the ISO
-CLEAN='b8f04df7365d716b21f56671fc84b4e2ce29caef43a8ab0619ff5dda87dc295c'   # fingerprint() of an untouched disc
+CLEAN='3fb25cf0a0098056c26035cc9225d1f8ed69692981af2610ce28f6727b8bc4f6'   # fingerprint() of an untouched disc
 WHO=[('Hero',1),('Yangus',2),('Jessica',4),('Angelo',8)]
 SLOTS=[('weapon',1,1),('body',2,2),('shield',3,3),('head',4,4)]   # name, u16 index in gear record, item category
 GEAR=0xB20                                             # 4 x 16-byte records in p_paramlist6.bin; accessories left alone
@@ -20,14 +20,14 @@ GEAR=0xB20                                             # 4 x 16-byte records in 
 SETTINGS={
  'gear':('off','balanced','random'), 'gear_cursed':(False,True), 'gear_fill':(False,True), 'gear_resale':(True,False),
  'loot':('off','similar','shuffle','chaos'),
- 'shops':('off','similar','random','chaos'), 'shops_cursed':(False,True),
- 'monsters':('off','similar','random'), 'strength':('area','wild','original'), 'metals':(False,True), 'mimics':(False,True),
+ 'shops':('off','similar','random','chaos'), 'shops_cursed':(False,True), 'shop_basics':(True,False),
+ 'monsters':('off','similar','random'), 'strength':('area','wild','original'), 'difficulty':tuple(range(11)), 'danger':(False,True), 'metals':(False,True), 'mimics':(False,True), 'infamous':('off','asis','fitted'),
  'drops':('off','similar','shuffle','chaos'),
  'bosses':('off','similar','random'), 'boss_strength':('story','wild')}
 PRESETS={
- 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,monsters='similar',strength='area',metals=False,mimics=False,drops='similar',bosses='similar',boss_strength='story'),
- 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,monsters='random',strength='area',metals=True,mimics=True,drops='shuffle',bosses='random',boss_strength='story'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,monsters='random',strength='wild',metals=True,mimics=True,drops='chaos',bosses='random',boss_strength='wild')}
+ 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story'),
+ 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=3,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -190,7 +190,9 @@ def price_code():
     assert len(c)*4==PRICE_LEN; return struct.pack('<20I',*c)
 HERB,KNIFE=261,30
 NOT_SOLD={291,293,294,295,296,301,302,358,382,383,384}|set(range(284,291))|{342,361,363}   # + Templar and Argon rings
-def roll_shops(items,table,itemdat,rng,mode='random',cursed=True):
+HEALING={261:10,264:8,276:7,270:5,269:4,268:4,271:3,265:2,272:2}      # restores HP -> how often; the strongest are rare finds
+HOLY=278                                    # the only repellent a shop can sell
+def roll_shops(items,table,itemdat,rng,mode='random',cursed=True,basics=True):
     """Gear slots get random gear, item slots get random items. Price stays with the slot."""
     n=struct.unpack_from('<I',itemdat)[0]; at={struct.unpack_from('<H',itemdat,0x40+48*k)[0]:0x40+48*k for k in range(n)}
     price=lambda i:struct.unpack_from('<I',itemdat,at[i]+4)[0]
@@ -207,8 +209,10 @@ def roll_shops(items,table,itemdat,rng,mode='random',cursed=True):
         else:
             picks=[]
             for i in stock:
-                pin=(k==0 and i==HERB) or i==KNIFE       # healing in the first town; Thief's Key ingredient
-                picks.append(i if pin else rng.choice(options(i,picks+stock)))
+                pin=(k==0 and i==HERB) or i==KNIFE or (basics and i==HOLY)       # healing in the first town; Thief's Key ingredient; repellent
+                if basics and i==HERB and k:             # this shelf always sells something that heals
+                    ok=[h for h in HEALING if h not in picks+stock or h==HERB]; picks.append(rng.choices(ok,[HEALING[h] for h in ok])[0])
+                else: picks.append(i if pin else rng.choice([x for x in options(i,picks+stock) if not basics or x not in HEALING or HERB not in stock]))
         done[k]=picks
         for s,(i,p) in enumerate(zip(stock,picks)):
             cost=price(i)*pct//100; assert 0<cost<65536
@@ -333,6 +337,103 @@ def roll_drops(disc,items,p,rng,mode='shuffle',worth=None):
     for (i,o,v),n in zip(slots,pool): struct.pack_into('<H',q,o,n)
     return bytes(q),[(i,v,n) for (i,o,v),n in zip(slots,pool)]
 
+# ---- strength that answers to the gear rolled. The party's plain attacks and armour are worked out for each point of the journey, once with the
+# original gear and shops and once with the new ones; monsters then move part of the way (the difficulty setting) with the difference. As the journey goes on
+# ordinary gear catches up with a lucky start, so the effect fades by itself. An unlucky roll is made up for completely.
+ARRIVE={0:1,1:1,2:1,3:6,4:9,5:9,6:11,8:11,9:13,10:13,11:14,12:17,13:17,14:19,15:19,16:20,17:21,18:21,20:23,24:27,25:27,26:27,28:29,29:31,30:31,34:36,35:36,37:36,38:36,39:38,40:38,41:38,42:42,43:42,44:17,45:34,46:33,47:33,49:33,51:33}   # shop -> area level around it (estimated from stock and prices)
+JOIN=(1,1,9,13)
+DIFFICULTY={0:'Off',3:'Relaxed',5:'Normal',7:'Tough',10:'Brutal'}
+SHARES=((0,0,0,0),(3,.6,.2,.6),(5,.75,.25,.9),(7,.85,.3,1),(10,1.1,.45,1.25))    # setting; part answered in HP, in attack at level 1, in attack from level 15 on
+def share_of(n):
+    a,b=next((a,b) for a,b in zip(SHARES,SHARES[1:]) if n<=b[0]); f=(n-a[0])/(b[0]-a[0]); return tuple(x+(y-x)*f for x,y in zip(a[1:],b[1:]))
+def grown(param,c,stat,L): return sum(param[0x20+704*c+99*stat:][:L])      # stats: HP MP strength agility resilience wisdom skill points
+def party_level(L): return max(1,round(L if L<=6 else 6+(L-6)*.65))        # usual party level where monsters are level L
+def party_power(items,param,start,shoplog,L):
+    """[(attack, defence, HP)] of everyone in the party by then. shoplog: (shop, item, price of its shelf)."""
+    purse=60*max(1,L)**1.5; stock=[i for k,i,c in shoplog if ARRIVE.get(k,99)<=L and c<=purse and 1<=items[i]['cat']<=4]; out=[]
+    for c,(_,bit) in enumerate(WHO):
+        if JOIN[c]>L: continue
+        best=[max([items[i]['power'] for i in stock if items[i]['cat']==cat and items[i]['who']&bit]+[items[struct.unpack_from('<H',start,GEAR+16*c+2*w)[0]]['power'] if struct.unpack_from('<H',start,GEAR+16*c+2*w)[0] else 0]) for _,w,cat in SLOTS]
+        l=party_level(L); out.append((grown(param,c,2,l)+best[0],grown(param,c,4,l)+sum(best[1:]),grown(param,c,0,l)))
+    return out
+def hit(a,d): return max(a/2-d/4,a/16,.5)
+def gear_answer(items,param,oldlog,newlog,newparam,defence,share):
+    """level -> (monster HP factor, attack to add)"""
+    out={}
+    for L in range(1,61):
+        a,b=party_power(items,param,param,oldlog,L),party_power(items,param,newparam,newlog,L); D=defence(L)
+        r=sum(hit(x[0],D) for x in b)/sum(hit(x[0],D) for x in a); v=[(x[1]-y[1])/2 for x,y in zip(b,a)]; g=(sum(v)/len(v)+min(v))/2      # leans to whoever has the worst armour
+        h,a0,a1=share; out[L]=(r**(h if r>1 else 1),g*(a0+(a1-a0)*min(1,(L-1)/14) if g>0 else 1))
+    return out
+def answer_gear(p,at,levels,ans):
+    """levels: monster -> area level it is fought at. HP and attack only; rewards stay."""
+    q=bytearray(p)
+    for i,L in levels.items():
+        k,add=ans[max(1,min(60,L))]; hp,_,_,atk=struct.unpack_from('<4I',p,at[i]+44)
+        struct.pack_into('<I',q,at[i]+44,max(1,min(60000,round(hp*k))))
+        if atk: struct.pack_into('<I',q,at[i]+56,max(1,round(max(atk*.4,atk+add))))
+    return bytes(q)
+
+# ---- danger monsters: now and then a roaming monster keeps its own, far higher strength. In a tile, slots 0-4 make mixed groups and slots 5-9 groups of
+# one species; byte 0 is the weight in the draw, byte 1 of slots 5-9 picks the group size (0: always one). A danger monster only gets one slot of the second kind.
+DANGER_FROM=7; DANGER_CHANCE=.04; DANGER_AREAS=.25       # lowest area level; chance per fight where one lives; share of encounter areas that may have one
+def roll_danger(disc,p0,p,tile,to,rng):
+    _,_,at,slots,sets,wild,_=monster_data(disc); H=lambda b,o:struct.unpack_from('<H',b,o)[0]; own=lambda i:p0[at[i]+38]; here=lambda i:p[at[i]+38]; home={y:x for x,y in to.items()}
+    fixed={H(tile,o) for o in sets}|METALS|AREA_MONSTERS|{HOUNDS,122,210,211}; t=bytearray(tile); q=bytearray(p); where={}; level={}
+    for k in range(395):
+        v=[H(tile,80+64*k+18+4*j) for j in range(10) if tile[80+64*k+16+4*j]]; v=[p0[at[home.get(i,i)]+38] for i in v if i in at]
+        if v: level[k]=sorted(v)[len(v)//2]
+    for o in slots:
+        if H(tile,o) in at and tile[o-2]: where.setdefault(H(tile,o),set()).add((o-80)//64)
+    fits=lambda y,k:k not in used and level[k]>=DANGER_FROM and level[k]+10<=own(y)<=level[k]+30; ok=[y for y in sorted(where) if y in home and y not in fixed]; rng.shuffle(ok); used=set(); log=[]
+    for y in ok:
+        live={k for k in where[y] if fits(y,k)}; plan=[]      # it stays away from the other areas its swap would bring it to
+        if used&where[y] or len(live)<2*len(where[y]-live) or not live or len(used)+len(live)>DANGER_AREAS*len(level): continue
+        for k in sorted(where[y]):
+            a=80+64*k+16; mine=[j for j in range(10) if H(tile,a+4*j+2)==y]; rest=sum(t[a+4*j] for j in range(10) if j not in mine)+(tile[a+40] if tile[a+41]!=255 else 0)
+            single=[j for j in mine if j>4]; mixed=[j for j in range(5) if j not in mine and t[a+4*j]]; w=int(rest*DANGER_CHANCE/(1-DANGER_CHANCE))
+            if len(mixed)<3 or k in live and (not single or w<1): break
+            plan+=[(a+4*j,w if k in live and j==single[0] else 0,0 if k in live and j==single[0] else tile[a+4*j+1]) for j in mine]
+        else:
+            for o,w,n in plan: t[o]=w; t[o+1]=n
+            b=at[y]; used|=live
+            for lo,hi in ((38,39),(44,72),(76,78),(116,117),(118,119)): q[b+lo:b+hi]=p0[b+lo:b+hi]
+            struct.pack_into('<6H',q,b+98,*[CALL_SAME if 181<=m<=190 or m in (382,385,386,538) else m for m in struct.unpack_from('<6H',p0,b+98)])
+            log.append((min(level[k] for k in live),y,own(y),len(live)))
+    return bytes(q),bytes(t),sorted(log)
+
+# ---- infamous monsters (ids 500-576), who wait on the map. mos_place_4: 100 rows of 32 bytes; +0 row number, +2 when (1 day, 2 night), +3 how it moves,
+# +4 speed, +5 how far the Monster Arena must be (7: after the story), +16 first position, +18 number of positions, +20 monster id.
+# A monster keeps its row, so recruiting and "already yours" checks still hold; it takes over when and where another one appears.
+MEMO={500,556,559}                                       # Slimy Smiley, Hollow Knight, Squiggly Squiggler: Morrie asks for them, so they may only wait where nothing has to be done first
+SHY={503,506,509}                                        # metal ones: tiny HP, huge exp; 509 also waits for its own story flag
+def roll_infamous(disc,p,rng,fitted=True,ans=None):
+    _,_,at,_,_,wild,_=monster_data(disc); o,z=disc.idx['bin_ext/mos_place_4.bin']; tab=disc.read(o,z); new=bytearray(tab); base,n=struct.unpack_from('<2I',tab,0x30); q=bytearray(p)
+    ex=disc.table('btl_monster_team_ex_5.bin'); stats=bytearray(ex); H=lambda b,o:struct.unpack_from('<H',b,o)[0]
+    row={H(tab,base+32*k+20):base+32*k for k in range(n) if H(tab,base+32*k+20)}; rec={H(ex,0x24+64*k):0x24+64*k for k in range(100) if 0x64+64*k<=len(ex)}
+    if len(row)!=77 or set(row)-set(rec) or set(row)-set(at): sys.exit('infamous monster table is not laid out as expected')
+    pool=sorted(set(row)-SHY); n0=struct.unpack_from('<I',tab,0x28)[0]
+    free=lambda x:tab[row[x]+5]==0 and tab[n0+8*H(tab,row[x]+16):][:6]==b'field\0'      # no arena rank or finished story needed, and out on the map
+    while True:
+        to=derange(pool,rng)
+        if all(free(x) for x,y in to.items() if y in MEMO): break
+    lvl=lambda i:p[at[i]+38]; first={}
+    for i in list(wild)+sorted(row):
+        for a in struct.unpack_from('<6H',p,at[i]+98): first[a]=min(first.get(a,99),lvl(i))
+    first[9]=26                                           # Kaboom, as for roaming monsters
+    for x,y in to.items():                                # y now waits where x did
+        a,b=row[x],row[y]; new[b+2]=tab[a+2]; new[b+5]=tab[a+5]; new[b+16:b+20]=tab[a+16:a+20]
+        if fitted:
+            stats[rec[y]+16:rec[y]+40]=ex[rec[x]+16:rec[x]+40]; q[at[y]+64:at[y]+72]=p[at[x]+64:at[x]+72]
+            if lvl(x)<lvl(y):                             # somewhere easier than home: tone its moves down. Never up, and its teammate self shares them
+                struct.pack_into('<6H',q,at[y]+98,*[fit_move(a,lvl(x),first) for a in struct.unpack_from('<6H',p,at[y]+98)])
+    if ans:
+        for y in sorted(set(row)-SHY):
+            x=next((k for k,v in to.items() if v==y),y); k,add=ans[max(1,min(60,lvl(x)))]; o=rec[y]+16
+            if fitted:
+                struct.pack_into('<H',stats,o+2,max(1,min(60000,round(H(stats,o+2)*k)))); struct.pack_into('<H',stats,o+10,max(1,min(999,round(H(stats,o+10)+add))))
+    return bytes(q),bytes(new),bytes(stats),sorted((tab[row[x]+5],x,y,tab[row[x]+2]) for x,y in to.items())
+
 # ---- bosses. The story only knows battle NUMBERS (9001..), each tied to a preset group, so flags, scenes and "is it dead" checks belong to
 # the slot. Whole fights change places; the slot keeps its strength and its drops. Group -> strength level used to choose fitting moves.
 SOLO={33:9,35:14,37:21,42:25,45:28,52:33,54:38,56:41,57:41,60:46,64:48}         # the Lord of the Dragovians (67-69) belongs to the dragon trials, which reuse him
@@ -452,15 +553,17 @@ def build(disc,seed,opt=None,skip=False):
     R=lambda part:random.Random(f'{seed}:{part}')
     put=lambda name,data:patches.extend((o,data[:z]) for o,z in disc.where(name))
     dat=disc.table('itemdat2.bin'); odat=dat
+    par=newpar=disc.table('p_paramlist6.bin'); shelves=None
     base=[(struct.unpack_from('<H',dat,0x40+48*k)[0],struct.unpack_from('<I',dat,0x44+48*k)[0]) for k in range(struct.unpack_from('<I',dat)[0])]; worth=dict(base).__getitem__
     if on('shops'):
         old=disc.read(SHOP_BIN+PRICE_FN-OVL,PRICE_LEN)
         if not old.startswith(OLD_FN): sys.exit('shop code is not what was expected')
-        tab,dat,g=roll_shops(items,disc.table('shoplist1.bin'),dat,R('shops'),opt['shops'],opt['shops_cursed'])
+        tab,dat,g=roll_shops(items,disc.table('shoplist1.bin'),dat,R('shops'),opt['shops'],opt['shops_cursed'],opt['shop_basics'])
         put('shoplist1.bin',tab); patches.append((SHOP_BIN+PRICE_FN-OVL,price_code()))
+        shelves=[(k,b,c) for k,_,b,c in g]
         shoplog=['','SHOPS (number, was, now, price)']+[f"{k:3} {items[a]['name']:22} -> {items[b]['name']:24} {c}g" for k,a,b,c in g]
     if on('gear'):
-        par=disc.table('p_paramlist6.bin'); new,g=roll_gear(items,par,R('gear'),opt['gear'],opt['gear_cursed'],opt['gear_fill']); put('p_paramlist6.bin',new); log+=['','STARTING GEAR']+g
+        new,g=roll_gear(items,par,R('gear'),opt['gear'],opt['gear_cursed'],opt['gear_fill']); put('p_paramlist6.bin',new); newpar=new; log+=['','STARTING GEAR']+g
         if opt['gear_resale']: dat=cap_gear_resale(par,new,dat)
     if on('shops'): log+=shoplog
     if dat!=odat: put('itemdat2.bin',dat)
@@ -475,6 +578,28 @@ def build(disc,seed,opt=None,skip=False):
         mon,tile,act,spot,g=roll_bosses(disc,mon,tile,lives,R('bosses'),opt['bosses'],opt['boss_strength']); put('btl_action_def_18.bin',act); put('btl_eventinfo.bin',spot); patches+=victory_text(disc)
         many=lambda v:' + '.join(mname(i) for i in v)
         log+=['','BOSSES (strength, place in the story belongs to, now fought there)']+[f'{L:3} {many(a):22} -> {many(b)}'+(f'  ({n} moves adjusted)' if n else '') for L,_,a,b,n in g]
+    scaled=not on('monsters') or opt['strength']!='original'
+    if opt['difficulty'] and scaled or on('infamous') or opt['danger']:
+        ans=None; _,t0,at,slots,sets,wild,_=monster_data(disc)
+        if opt['difficulty'] and scaled:
+            table=disc.table('shoplist1.bin'); old=[(k,i,worth(i)*struct.unpack_from('<h',table,0x34+32*k)[0]//100) for k in range(52) for i in struct.unpack_from('<6H',table,0x3c+32*k) if i]
+            near=lambda L:sorted((abs(omon[at[i]+38]-L),struct.unpack_from('<I',omon,at[i]+60)[0]) for i in wild-METALS)[:15]
+            ans=gear_answer(items,par,old,shelves or old,newpar,lambda L:sum(v for _,v in near(L))/15,share_of(opt['difficulty']))
+            lv={i:mon[at[i]+38] for i in wild|{HOUNDS} if i not in METALS and i not in AREA_MONSTERS}; H=lambda b,o:struct.unpack_from('<H',b,o)[0]
+            for tab in (SOLO,MINI,TEAM):
+                for g,L in tab.items():
+                    for j in range(4):
+                        m=H(tile,0x6310+16*(g if isinstance(g,int) else g[0])+4*j)
+                        if m!=65535 and m not in lv:
+                            for i in (m,)+PHASES.get(m,())+CREW.get(m,()): lv[i]=L
+            mon=answer_gear(mon,at,lv,ans)
+            log+=['','MONSTERS ANSWER TO YOUR GEAR (difficulty '+str(opt['difficulty'])+' of 10; area level, HP, attack)']+[f'{L:3}  x{ans[L][0]:.2f}  {ans[L][1]:+.0f}' for L in (1,3,5,8,11,14,17,20,25,30,40)]
+        if opt['danger'] and opt['monsters']=='random' and scaled:
+            mon,tile,g=roll_danger(disc,omon,mon,tile,lives,R('danger'))
+            log+=['','DANGER MONSTERS (area level, monster, its own level, number of encounter areas)']+[f'{L:3} {mname(y):22} level {o}, in {n}' for L,y,o,n in g]
+        if on('infamous'):
+            mon,spots,stats,g=roll_infamous(disc,mon,R('infamous'),opt['infamous']=='fitted',ans); o,z=disc.idx['bin_ext/mos_place_4.bin']; patches.append((o,spots)); put('btl_monster_team_ex_5.bin',stats)
+            log+=['','INFAMOUS MONSTERS (place belongs to, now waiting there)']+[f"{mname(x):22} -> {mname(y)}"+{1:'  (by day)',2:'  (by night)'}.get(w,'')+('  (after the story)' if s==7 else '') for s,x,y,w in g]
     if tile!=otile: put('tiledata_10.bin',tile)
     if mon!=omon: put('btl_monster_param_10.bin',mon)
     if on('loot'):
@@ -493,7 +618,7 @@ def describe(seed,opt):
     name=preset_of(opt)
     if name!='custom': return f'Seed {seed}, {TITLES[name]} (--seed {seed} --preset {name})'
     return f'Seed {seed}, Custom (--seed {seed} --set '+' '.join(f'{k}={str(v).lower()}' for k,v in opt.items())+')'
-TABLES=('itemdat2.bin','shoplist1.bin','p_paramlist6.bin','btl_monster_param_10.bin','tiledata_10.bin','habitat_2.bin','btl_action_def_18.bin','btl_eventinfo.bin','treasurelist4.cfg')
+TABLES=('itemdat2.bin','shoplist1.bin','p_paramlist6.bin','btl_monster_param_10.bin','tiledata_10.bin','habitat_2.bin','btl_action_def_18.bin','btl_eventinfo.bin','treasurelist4.cfg','mos_place_4.bin','btl_monster_team_ex_5.bin')
 def fingerprint(disc):
     """Covers the program file and every table the randomizer reads or changes."""
     h=hashlib.sha256(disc.read(ELF,2960032)+disc.read(*INDEX)+disc.read(SHOP_BIN+PRICE_FN-OVL,PRICE_LEN))

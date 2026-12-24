@@ -18,16 +18,19 @@ PAGES=[('Starting gear',[
           C('gear','Starting gear',('off','Original'),('balanced','Random, about as strong as the original'),('random','Fully random')),
           C('gear_cursed','Cursed gear can appear'),C('gear_fill','Also fill empty equipment slots'),C('gear_resale','Limit resale price, so lucky gear is not free money')]),
        ('Loot',[C('loot','Chests, pots, and field items',('off','Original'),('similar','Trade places with something of similar worth'),('shuffle','Trade places with anything'),('chaos','Brand new items from the whole game'))]),
-       ('Shops',[C('shops','What shops sell',('off','Original'),('similar','Similar items for the price'),('random','Any gear or item'),('chaos','Anything, gear and items mixed')),C('shops_cursed','Cursed gear can appear')]),
+       ('Shops',[C('shops','What shops sell',('off','Original'),('similar','Similar items for the price'),('random','Any gear or item'),('chaos','Anything, gear and items mixed')),C('shops_cursed','Cursed gear can appear'),C('shop_basics','Healing and Holy Water always stay on sale where they normally are')]),
        ('Enemies and drops',[
           C('monsters','Monsters',('off','Original'),('similar','Trade places with monsters of similar level'),('random','Trade places with any monster')),
           C('strength','Monster strength',('area','Fits the area'),('wild','Swings from half to double the area\'s level'),('original','No scaling (you may get stuck!)')),
+          C('difficulty','Difficulty'),
           C('drops','Monster drops',('off','Original'),('similar','Trade places with items of similar worth'),('shuffle','Trade places with anything'),('chaos','Brand new items from the whole game')),
-          C('metals','Metal slimes trade places too'),C('mimics','Mimics trade places too')]),
+          C('infamous','Infamous monsters',('off','Original'),('asis','Trade places, at their own strength'),('fitted','Trade places, strength fits the new place')),
+          C('metals','Metal slimes trade places too'),C('mimics','Mimics trade places too'),
+          C('danger','Danger monsters (rare)')]),
        ('Bosses',[
           C('bosses','Bosses',('off','Original'),('similar','Trade places with bosses from nearby in the story'),('random','Trade places with any boss')),
           C('boss_strength','Boss strength',('story','Fits the point in the story'),('wild','A bit stronger or weaker by chance'))])]
-NEEDS={'gear_cursed':'gear','gear_fill':'gear','gear_resale':'gear','shops_cursed':'shops','strength':'monsters','metals':'monsters','mimics':'monsters','boss_strength':'bosses'}
+NEEDS={'gear_cursed':'gear','gear_fill':'gear','gear_resale':'gear','shops_cursed':'shops','strength':'monsters','metals':'monsters','danger':'monsters','mimics':'monsters','shop_basics':'shops','boss_strength':'bosses'}
 NOTES={'Loot':'Keys, orbs, and story items always stay where they belong.','Shops':'Prices never change: they belong to the shelf, not the item.',
        'Bosses':'Key items still drop, and the story goes on as normal. The tutorial fight and the finale never change.'}
 
@@ -51,7 +54,7 @@ class Base(tk.Tk):
             try: ctypes.windll.shcore.SetProcessDpiAwareness(1); ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('DQ8Randomizer')
             except (OSError,AttributeError): pass
         super().__init__(className=NAME.replace(' ','')); s.withdraw(); s.title(title); s.configure(bg=BG); s.k=max(1.0,s.winfo_fpixels('1i')/96)
-        room=max(.8,(s.winfo_screenheight()-90)/815)                 # the main window is about 815 high at normal size
+        room=max(.8,(s.winfo_screenheight()-90)/892)                 # the main window is about 892 high at normal size
         if room<s.k: s.k=room; s.tk.call('tk','scaling',room*96/72)    # small screen or large text: shrink to fit
         fam=tkfont.nametofont('TkDefaultFont').actual('family') if not WIN else 'Segoe UI'
         for n in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'): tkfont.nametofont(n).configure(family=fam,size=10)
@@ -65,6 +68,7 @@ class Base(tk.Tk):
         for n,bg,fg in (('TLabel',BG,FG),('Dim.TLabel',BG,DIM),('P.TLabel',PANEL,FG),('PDim.TLabel',PANEL,DIM)): t.configure(n,background=bg,foreground=fg)
         t.configure('TButton',background='#2b3b68',foreground=FG,padding=(p(12),p(5)),borderwidth=1); t.map('TButton',background=[('disabled',PANEL),('pressed',LINE),('active','#374a80')],bordercolor=[('focus',GOLD)])
         t.configure('Go.TButton',background=GOLD,foreground=INK,font=s.bold,padding=(p(12),p(9))); t.map('Go.TButton',background=[('disabled','#5b5432'),('pressed','#d9a92a'),('active','#ffd768')],foreground=[('disabled','#b0a87e')],bordercolor=[('focus',FG)])
+        t.configure('Horizontal.TScale',background='#2b3b68',troughcolor='#223158',bordercolor=LINE,sliderlength=p(16)); t.map('Horizontal.TScale',background=[('disabled',PANEL),('active',GOLD),('focus',GOLD)])
         t.configure('TEntry',padding=p(5)); t.map('TEntry',fieldbackground=[('readonly',PANEL)],bordercolor=[('focus',GOLD)])
         t.configure('TCombobox',padding=p(4),arrowcolor=FG,arrowsize=p(15),background='#2b3b68'); t.map('TCombobox',fieldbackground=[('readonly','#223158')],foreground=[('disabled','#66739a'),('readonly',FG)],selectbackground=[('readonly','#223158')],selectforeground=[('disabled','#66739a'),('readonly',FG)],bordercolor=[('focus',GOLD)],background=[('active','#374a80')])
         for a,b in (('background','#223158'),('foreground',FG),('selectBackground',GOLD),('selectForeground',INK),('font','TkDefaultFont')): s.option_add('*TCombobox*Listbox.'+a,b)
@@ -132,6 +136,10 @@ class Tip:
     def hide(s,e=None):
         if s.due: s.app.after_cancel(s.due); s.due=None
         if s.box: s.box.destroy(); s.box=None
+HARD_TIP=('How strongly monsters and bosses answer the gear and shops this seed gives you. A lucky start means tougher monsters, a poor one means weaker monsters.\n\n'
+          '0 ignores your gear: a lucky start makes the early game very easy. On Normal, early fights cost about as much HP as in the original game, and good gear still makes you stronger later.')
+DANGER_TIP=('In some areas after the first one, a monster keeps its own, much higher strength and rewards. It always comes alone, in about 1 of 30 fights where it lives. Run, or try your luck!\n\n'
+          'Needs "Trade places with any monster" and a monster strength other than "No scaling". The spoiler list shows who and at what level.')
 SKIP_TIP=('Skips the long opening cutscene. After you name your Hero, the game goes straight to the tutorial clearing with you in control.\n\n'
           'Note: the screen may stay black for several seconds while the clearing loads. This is normal.')
 
@@ -156,12 +164,20 @@ class Window(Base):
         for name,rows in PAGES:
             g=ttk.Frame(nb,style='P.TFrame',padding=(p(14),p(10))); nb.add(g,text=name); g.columnconfigure(1,weight=1); y=0; side=0
             for key,label,choices in rows:
-                v=s.v[key]=tk.StringVar() if choices else tk.BooleanVar()
-                if choices:
+                v=s.v[key]=tk.StringVar() if choices else tk.IntVar() if key=='difficulty' else tk.BooleanVar()
+                if key=='difficulty':
+                    lab=ttk.Label(g,text=label,style='P.TLabel'); lab.grid(row=y,column=0,sticky='w',padx=(0,p(14)),pady=p(3)); r=ttk.Frame(g,style='P.TFrame'); r.grid(row=y,column=1,sticky='w',pady=p(3)); y+=1; s.hard=[]
+                    w=ttk.Scale(r,from_=0,to=10,length=p(150),command=lambda x:s.slide(round(float(x)))); w.pack(side='left'); s.v_hard=tk.StringVar(); ttk.Label(r,textvariable=s.v_hard,style='P.TLabel',width=13).pack(side='left',padx=p(8))
+                    w.bind('<Left>',lambda e:(s.slide(s.v['difficulty'].get()-1),'break')[1]); w.bind('<Right>',lambda e:(s.slide(s.v['difficulty'].get()+1),'break')[1])
+                    for n in (3,5,7): b=ttk.Button(r,text=R.DIFFICULTY[n],width=8,command=lambda n=n:s.slide(n)); b.pack(side='left',padx=(0,p(4))); s.hard.append(b)
+                    Tip(s,HARD_TIP,lab,w)
+                elif choices:
                     ttk.Label(g,text=label,style='P.TLabel').grid(row=y,column=0,sticky='w',padx=(0,p(14)),pady=p(3)); names=[b for a,b in choices]
                     w=ttk.Combobox(g,textvariable=v,values=names,state='readonly',width=44); w.bind('<<ComboboxSelected>>',lambda e:(e.widget.selection_clear(),s.changed())); w.grid(row=y,column=1,sticky='w',pady=p(3)); y+=1
+                elif key=='danger': w=ttk.Checkbutton(g,text=label,variable=v,command=s.changed); w.grid(row=y-1,column=1,sticky='w',padx=(p(270),0),pady=p(3)); Tip(s,DANGER_TIP,w)
                 elif key=='mimics': w=ttk.Checkbutton(g,text=label,variable=v,command=s.changed); w.grid(row=y-1,column=1,sticky='w',padx=(p(90),0),pady=p(3))
-                else: w=ttk.Checkbutton(g,text=label,variable=v,command=s.changed); w.grid(row=y,column=0,columnspan=2,sticky='w',pady=p(3)); y+=1
+                else:
+                    w=ttk.Checkbutton(g,text=label,variable=v,command=s.changed); w.grid(row=y,column=0,columnspan=2,sticky='w',pady=p(3)); y+=1
                 s.w[key]=w
             if name in NOTES: ttk.Label(g,text=NOTES[name],style='PDim.TLabel',font=s.small).grid(row=y,column=0,columnspan=2,sticky='w',pady=(p(6),0))
         r=ttk.Frame(f); r.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(p(12),p(10))); ttk.Label(r,text='Seed').pack(side='left',padx=(0,p(8)))
@@ -224,10 +240,18 @@ class Window(Base):
     def dice(s): s.v_seed.set(str(random.SystemRandom().randrange(10**9)))
     def labels(s,key): return next(dict(c) for _,rows in PAGES for k,_,c in rows if k==key)
     def show_opt(s):
+        s.v['difficulty'].set(s.opt['difficulty']); s.w['difficulty'].set(s.opt['difficulty'])
         for k,v in s.v.items(): v.set(s.labels(k)[s.opt[k]] if isinstance(v,tk.StringVar) else s.opt[k])
         s.refresh()
+    def slide(s,n):
+        n=max(0,min(10,n))
+        if n!=s.v['difficulty'].get(): s.v['difficulty'].set(n); s.changed()
+        if s.w['difficulty'].get()!=n: s.w['difficulty'].set(n)      # setting it calls this again
     def refresh(s):
-        for k,on in NEEDS.items(): s.w[k].state(['disabled' if s.opt[on]=='off' else '!disabled'])
+        o=s.opt; unscaled=o['monsters']!='off' and o['strength']=='original'; n=o['difficulty']; s.v_hard.set(f'{n} of 10'+(f' {R.DIFFICULTY[n]}' if n in R.DIFFICULTY else ''))
+        for k,on in NEEDS.items(): s.w[k].state(['disabled' if o[on]=='off' else '!disabled'])
+        s.w['danger'].state(['disabled' if o['monsters']!='random' or unscaled else '!disabled'])
+        for w in [s.w['difficulty']]+s.hard: w.state(['disabled' if unscaled else '!disabled'])
         name=R.preset_of(s.opt)
         for k,c in s.cards.items(): c.mark(k==name)
         s.which.configure(text='Fine-tune it, if you like:' if name!='custom' else 'Fine-tuned: using your own custom settings. Pick a style above to reset them.')
@@ -242,7 +266,7 @@ class Window(Base):
         s.links.pack_forget(); t=s.v_seed.get().strip()
         if not (t.isascii() and t.isdigit() and len(t)<19): s.say('The seed must be a whole number, up to 18 digits.',BAD); return
         skip=s.v_skip.get()
-        if not skip and all(s.opt[k]=='off' for k in ('gear','loot','shops','monsters','drops','bosses')): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
+        if not skip and all(s.opt[k]=='off' for k in ('gear','loot','shops','monsters','infamous','drops','bosses')): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
         name=R.game_name(int(t),s.opt,skip); out=os.path.join(s.out,name+'.iso'); n=2
         if os.path.exists(out) and R.preset_of(s.opt)!='custom': s.say('You already have this exact game. Press "New seed" to make a different one.',BAD); return
         while os.path.exists(out): out=os.path.join(s.out,f'{name} ({n}).iso'); n+=1
@@ -250,7 +274,7 @@ class Window(Base):
         threading.Thread(target=s.work,args=(s.source,int(t),dict(s.opt),out,s.v_old.get(),skip),daemon=True).start(); s.after(100,s.poll)
     def hold(s,on):
         for w in s.locked: w.state(['disabled' if on else '!disabled'])
-        for k,w in s.w.items(): w.state(['disabled' if on else '!disabled'])
+        for w in list(s.w.values())+s.hard: w.state(['disabled' if on else '!disabled'])
         if not on: s.refresh()
     def progress(s,f):
         if s.stop and f<1: raise Cancelled

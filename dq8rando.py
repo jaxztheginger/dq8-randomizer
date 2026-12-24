@@ -234,6 +234,7 @@ STORY_CALLS=(189,381,383,384,502)            # moves with which story bosses sum
 ATTACK,CALL_SAME=75,178
 FAMILIES=[(1,2,3),(4,5,6),(7,8,9),(10,11,12),(13,14,15),(16,17),(54,57,61),(55,58,61),(115,116,117),(111,112,113,100),(97,98)]
 FLEXIBLE=set(range(144,150))|{153,154,155,156,157,158,176,177,178,179,180,379,262,389,390,391,150,151}|set(range(159,176))|set(range(367,379))|set(range(218,224))|{387,388,493}
+class Swaps(dict): model={}                 # old monster -> new one; model: whose numbers a place uses instead of its own
 def monster_data(disc):
     p=disc.table('btl_monster_param_10.bin'); t=disc.table('tiledata_10.bin'); at={}; u=lambda b,o:struct.unpack_from('<H',b,o)[0]
     for k in range(603):
@@ -289,8 +290,8 @@ def roll_monsters(disc,p,rng,helpers=False,mode='random',strength='area',metals=
     near={}                                               # a metal's place is filled at the strength of an ordinary monster met there
     tiles=lambda i:{(o-80)//64 for o in slots if H(t,o)==i}
     for m in sorted(METALS-pin):
-        tm=tiles(m); mates=[(lvl(i),i) for i in sorted(wild-pin-METALS-{HOUNDS}) for _ in tm&tiles(i)]; mean=sum(l for l,_ in mates)/len(mates)
-        near[m]=min(mates,key=lambda v:(abs(v[0]-mean),v))[1]
+        tm=tiles(m); mates=sorted((lvl(i),i) for i in sorted(wild-pin-METALS-{HOUNDS}) for _ in tm&tiles(i)); L=mates[len(mates)//4][0]    # metals come in big groups and turn up early: a modest neighbour
+        near[m]=(v:=sorted((struct.unpack_from('<I',p,at[i]+44)[0],i) for i in {i for l,i in mates if abs(l-L)<=2}))[len(v)//2][1]
     fights={to[H(t,o)] for o in sets if (o-0x6310)//16>30 and H(t,o) in to}
     if strength!='area':                                  # not in story fights, which must stay winnable
         dice=random.Random(rng.random()); plain=sorted(wild-pin-METALS-{HOUNDS})
@@ -321,7 +322,7 @@ def roll_monsters(disc,p,rng,helpers=False,mode='random',strength='area',metals=
     for k in range(708):
         o=0x42+4*k; v=H(hab,o)
         if v in to: struct.pack_into('<H',hab,o,to[v])
-    return bytes(q),bytes(tile),bytes(hab),to,sorted(log)
+    to=Swaps(to); to.model=near; return bytes(q),bytes(tile),bytes(hab),to,sorted(log)
 def roll_drops(disc,items,p,rng,mode='shuffle',worth=None):
     """Every item dropped by a roaming monster changes hands; drop rates stay. Story fights and quest items are left alone."""
     _,t,at,_,_,wild,_=monster_data(disc); slots=[]
@@ -337,42 +338,113 @@ def roll_drops(disc,items,p,rng,mode='shuffle',worth=None):
     for (i,o,v),n in zip(slots,pool): struct.pack_into('<H',q,o,n)
     return bytes(q),[(i,v,n) for (i,o,v),n in zip(slots,pool)]
 
-# ---- strength that answers to the gear rolled. The party's plain attacks and armour are worked out for each point of the journey, once with the
-# original gear and shops and once with the new ones; monsters then move part of the way (the difficulty setting) with the difference. As the journey goes on
-# ordinary gear catches up with a lucky start, so the effect fades by itself. An unlucky roll is made up for completely.
+# ---- strength that answers to the gear rolled. Every monster is compared with the one it replaced: how long the party needs to beat it, and how much of the
+# party's HP one of its turns costs, counting its real moves (spells and breaths do fixed damage, whatever its attack). HP, attack and moves are then
+# adjusted so the newcomer is about the threat its place had in the original game, against a party wearing what this seed's shops and chests offer.
+# Checked by playing out battles in bulk: tools/simfight.py.
 ARRIVE={0:1,1:1,2:1,3:6,4:9,5:9,6:11,8:11,9:13,10:13,11:14,12:17,13:17,14:19,15:19,16:20,17:21,18:21,20:23,24:27,25:27,26:27,28:29,29:31,30:31,34:36,35:36,37:36,38:36,39:38,40:38,41:38,42:42,43:42,44:17,45:34,46:33,47:33,49:33,51:33}   # shop -> area level around it (estimated from stock and prices)
 JOIN=(1,1,9,13)
+AREA={'m01':1,'d01':4,'s50':3,'m02':6,'t01':8,'m03':9,'s01':11,'x02':12,'s02':13,'d05':13,'m06':14,'c02':15,'s08':15,'d02':16,'s11':10,'d09':18,'m04':19,'s05':20,'d03':21,'s13':22,'c03':24,'d04':25,'m05':26,'m10':26,'r02':26,'x04':27,'s16':38,'s25':27,'x03':29,'c04':30,'m08':31,'t03':33,'m09':34,'d10':35,'s14':35,'d07':37,'m07':37,'x01':38,'m12':39,'t02':40,'t04':40,'c01':24,'x05':43,'s18':8,'s22':30,'s35':42,'s36':42,'s40':42,'s41':30,'s42':42,'d06':44,'d11':50,'d12':50,'m11':50,'r01':44}   # map -> area level when the story gets there (estimated)
 DIFFICULTY={0:'Off',3:'Relaxed',5:'Normal',7:'Tough',10:'Brutal'}
-SHARES=((0,0,0,0),(3,.6,.2,.6),(5,.75,.25,.9),(7,.85,.3,1),(10,1.1,.45,1.25))    # setting; part answered in HP, in attack at level 1, in attack from level 15 on
-def share_of(n):
-    a,b=next((a,b) for a,b in zip(SHARES,SHARES[1:]) if n<=b[0]); f=(n-a[0])/(b[0]-a[0]); return tuple(x+(y-x)*f for x,y in zip(a[1:],b[1:]))
+THREAT=((0,.5),(3,.72),(5,1),(7,1.35),(10,2))            # setting -> threat aimed for, compared with the original game
+def threat_of(n): a,b=next((a,b) for a,b in zip(THREAT,THREAT[1:]) if n<=b[0]); return a[1]*(b[1]/a[1])**((n-a[0])/(b[0]-a[0]))
+LUCK=.15                                                 # how much of a lucky (or unlucky) start in gear stays with the player
 def grown(param,c,stat,L): return sum(param[0x20+704*c+99*stat:][:L])      # stats: HP MP strength agility resilience wisdom skill points
-def party_level(L): return max(1,round(L if L<=6 else 6+(L-6)*.65))        # usual party level where monsters are level L
-def party_power(items,param,start,shoplog,L):
-    """[(attack, defence, HP)] of everyone in the party by then. shoplog: (shop, item, price of its shelf)."""
-    purse=60*max(1,L)**1.5; stock=[i for k,i,c in shoplog if ARRIVE.get(k,99)<=L and c<=purse and 1<=items[i]['cat']<=4]; out=[]
-    for c,(_,bit) in enumerate(WHO):
-        if JOIN[c]>L: continue
-        best=[max([items[i]['power'] for i in stock if items[i]['cat']==cat and items[i]['who']&bit]+[items[struct.unpack_from('<H',start,GEAR+16*c+2*w)[0]]['power'] if struct.unpack_from('<H',start,GEAR+16*c+2*w)[0] else 0]) for _,w,cat in SLOTS]
-        l=party_level(L); out.append((grown(param,c,2,l)+best[0],grown(param,c,4,l)+sum(best[1:]),grown(param,c,0,l)))
-    return out
+def party_level(L): return max(1,round(L if L<=9 else 9+(L-9)*.85))        # usual party level where monsters are level L
 def hit(a,d): return max(a/2-d/4,a/16,.5)
-def gear_answer(items,param,oldlog,newlog,newparam,defence,share):
-    """level -> (monster HP factor, attack to add)"""
-    out={}
-    for L in range(1,61):
-        a,b=party_power(items,param,param,oldlog,L),party_power(items,param,newparam,newlog,L); D=defence(L)
-        r=sum(hit(x[0],D) for x in b)/sum(hit(x[0],D) for x in a); v=[(x[1]-y[1])/2 for x,y in zip(b,a)]; g=(sum(v)/len(v)+min(v))/2      # leans to whoever has the worst armour
-        h,a0,a1=share; out[L]=(r**(h if r>1 else 1),g*(a0+(a1-a0)*min(1,(L-1)/14) if g>0 else 1))
-    return out
-def answer_gear(p,at,levels,ans):
-    """levels: monster -> area level it is fought at. HP and attack only; rewards stay."""
-    q=bytearray(p)
-    for i,L in levels.items():
-        k,add=ans[max(1,min(60,L))]; hp,_,_,atk=struct.unpack_from('<4I',p,at[i]+44)
-        struct.pack_into('<I',q,at[i]+44,max(1,min(60000,round(hp*k))))
-        if atk: struct.pack_into('<I',q,at[i]+56,max(1,round(max(atk*.4,atk+add))))
-    return bytes(q)
+FACTOR={129:1.5,139:1.5,264:.8,286:.5,364:.5,376:.5,404:1.1,405:1.3,423:.5,424:.7,492:1.3,493:1.25,**{k:1.25 for k in range(159,175)}}    # special attacks, compared with a plain one
+PSYCHE={262:1,389:1,494:2,390:4,391:4}; TENSION=(1,1.7,3,5,7.5)                # moves that raise tension, and what the next attack is multiplied by
+BY_LEVEL={109:(3,10),110:(2,30),406:(2,30),407:(3,0),417:(2,10),418:(2,20),419:(2.5,0),420:(3,0)}                                    # damage = a x level + b
+class Journey:
+    """What the party is worth along the way, with a given set of gear, shops and chests."""
+    def __init__(s,disc,items):
+        s.items=items; s.act=disc.table('btl_action_def_18.bin'); s.grow=disc.table('p_paramlist6.bin'); s.seen={}; s.spells={}; w=0; m=disc.read(*disc.idx['bin_ext/magiclist3.bin'])
+        for o in range(32,len(m)-7,8):
+            mv,L,k=struct.unpack_from('<3H',m,o)
+            if mv or L or k: w+=k==0; s.spells.setdefault((0,0,2,3)[w],[]).append((L,mv))
+    def world(s,start,shoplog,cfg):
+        """Gear on offer: (level, item, chance to have it), best first. shoplog: (shop, item, price of its shelf)."""
+        out=[(max(ARRIVE[k],(c/60)**(2/3)),i,.9) for k,i,c in shoplog if k in ARRIVE and 1<=s.items[i]['cat']<=4]; f=0
+        for m in ROW.finditer(cfg):
+            n=m[2].decode(); t,v=int(m[3]),int(m[4]); f+=n.startswith('f01')
+            if t==0 and v in s.items and 1<=s.items[v]['cat']<=4: out.append((max(AREA.get(n[:3],3+f*.42),{1:17,2:32}.get(int(m[5].split(b',')[-1]),0))+1,v,.8 if '-tbox-' in n else .45))
+        return start,sorted(out,key=lambda x:-s.items[x[1]]['power'])
+    def team(s,world,L,boss=False):
+        """[(attack, defence, HP, times a plain hit, damage of the best spell)] of everyone in the party by then"""
+        L=max(1,round(L)); key=(id(world),L,boss)
+        if key in s.seen: return s.seen[key]
+        start,gear=world; out=[]; l=party_level(L)+(2 if boss and L>9 else 0)
+        for c,(_,bit) in enumerate(WHO):
+            if JOIN[c]>L: continue
+            best=[]
+            for _,w,cat in SLOTS:
+                e=0; left=1; i,=struct.unpack_from('<H',start,GEAR+16*c+2*w); floor=s.items[i]['power'] if i else 0
+                for a,i,p in gear:                       # expected value of the best piece found or bought so far
+                    x=s.items[i]
+                    if a<=L and x['cat']==cat and x['who']&bit:
+                        if x['power']<=floor or left<.02: break
+                        e+=left*p*x['power']; left*=1-p
+                best.append(e+left*floor)
+            g=lambda k:grown(s.grow,c,k,l); magic=0
+            for sl,mv in s.spells.get(c,()):
+                r=s.act[0x70+80*mv:0xc0+80*mv]
+                if sl<=l and r[15]==1 and 0<r[14]<18: lo,hi,_,w0,w1=struct.unpack_from('<5H',s.act,56112+18*r[14]); magic=max(magic,(lo+(hi-lo)*max(0,min(1,(g(5)-w0)/(w1-w0))))*(.85 if r[2]==1 else 1.3))
+            buff=1.2 if boss and l>=14 else 1
+            out.append((g(2)+best[0],(g(4)+sum(best[1:]))*buff,g(0),(1 if l<11 else 1.2 if l<18 else 1.5 if l<26 else 1.9)*(1.3 if buff>1 else 1),magic))
+        s.seen[key]=out; return out
+    def pace(s,team,defence): return sum(max(hit(a,defence)*k,m) for a,_,_,k,m in team)      # damage the party does per round
+    def wounds(s,m,atk,level,hp,team):
+        """(damage from one use of move m that grows with attack, damage that does not), as a share of the whole party's HP"""
+        if not m or 0x70+80*m+80>55952: return 0,0
+        r=s.act[0x70+80*m:0xc0+80*m]; every=r[2]>1; tot=sum(x[2] for x in team); share=1 if every else 1/len(team); each=lambda f:sum(min(x[2],f(x)) for x in team)*share/tot
+        if m in (153,154): return each(lambda x:atk),0
+        if m in (229,399): return each(lambda x:hit(atk,x[1])*.5+(150 if m==229 else 67)),0
+        if m in BY_LEVEL: return 0,each(lambda x:BY_LEVEL[m][0]*level+BY_LEVEL[m][1])
+        if m==125: return 0,each(lambda x:x[2]*.7)
+        if m==175: return 0,each(lambda x:hp*.25)
+        if m in FACTOR or r[15]==1 and r[14]==0: return each(lambda x:hit(atk,x[1])*FACTOR.get(m,1)),0
+        if r[15]==1: lo,hi=struct.unpack_from('<2H',s.act,56112+18*r[14]+10); return 0,each(lambda x:(lo+hi)/2)
+        if r[15]==3: return 0,each(lambda x:x[2]*.12)
+        if r[15] in (9,10,20,21,28): return 0,.05*(1 if every else .4)      # a lost turn costs about this much
+        return 0,0
+    def tension(s,mv):
+        """What psyching up multiplies this monster's attacks by, on average"""
+        up=[PSYCHE[m] for m in mv if m in PSYCHE]; n=len(up)/6
+        if not up: return 1
+        if n==1: return 0
+        return sum(n**k*(1-n)*TENSION[min(4,round(k*sum(up)/len(up)))] for k in range(30))
+    def harm(s,mv,atk,level,hp,team): t=s.tension(mv)/6; return [sum(v)*t for v in zip(*(s.wounds(m,atk,level,hp,team) for m in mv))]
+    def blow(s,atk,team,mv=()): k=.75 if {153,154}&set(mv) else 0; return sum(max(hit(atk,x[1]),atk*k)/x[2] for x in team)/len(team)      # its hardest hit, as a share of the HP of whoever takes it
+    def mending(s,mv,team,defence):
+        """Share of the party's damage that this monster heals away each round"""
+        return sum({20:800,21:220,22:1200}.get(r[14],sum(struct.unpack_from('<2H',s.act,56112+18*r[14]+10))/2) for r in (s.act[0x70+80*m:0xc0+80*m] for m in mv if m and m<698) if r[15] in (2,66) and r[14]<124)/6/s.pace(team,defence)
+WEAKER={61:58,62:58,63:62,58:55,57:54,60:57}               # healing, one step down
+def softer(m):
+    """The next weaker move of the same kind, or a plain attack."""
+    f=next((f for f in FAMILIES if m in f),(m,)); k=f.index(m); return f[k-1] if k else ATTACK
+def even_out(j,p,q,at,old,new,x,y,L,threat,boss=False,turns=(1,1),want=None):
+    """Monster record(s) y, now standing where x stood, get HP, attack and moves that make them the threat x was. Returns (HP factor, attack before, after)."""
+    S=lambda b,i:struct.unpack_from('<5I',b,at[i]+44); M=lambda b,i:struct.unpack_from('<6H',b,at[i]+98); t0,t1=j.team(old,L,boss),j.team(new,L,boss)
+    hp0,_,_,a0,d0=S(p,x); hp,_,_,atk,df=S(q,y); lv=q[at[y]+38]; up=threat**.35; hurt=threat**.65
+    ratio=j.pace(t1,df)/j.pace(t0,d0); k=(want[0] if want else hp0)*ratio**(1-LUCK if ratio>1 else 1)*up/hp; k=max(.3,min(12,k))
+    if boss:                                             # a boss that heals itself as fast as it is hurt would never fall
+        while (g:=j.mending(M(q,y),t1,df)*turns[1])>.45 and set(M(q,y))&set(WEAKER): struct.pack_into('<6H',q,at[y]+98,*[WEAKER.get(m,m) for m in M(q,y)])
+        k*=max(.5,1-g)/max(.5,1-j.mending(M(p,x),t0,d0)*turns[0])
+    hp2=max(1,min(60000,round(hp*k)))
+    goal=(want[1] if want else sum(j.harm(M(p,x),a0,p[at[x]+38],hp0,t0))*turns[0])*hurt/turns[1]; soft=sum(x[2]/max(1,x[1]) for x in t1)/sum(x[2]/max(1,x[1]) for x in t0); goal*=soft**LUCK
+    mv=list(M(q,y))
+    for _ in range(24):                                  # spells and breaths alone may not do more than the place allows
+        fix=[j.wounds(m,atk,lv,hp2,t1)[1] for m in mv]
+        if sum(fix)/6*j.tension(mv)<=goal*.8 or max(fix)<=.02: break
+        w=max(range(6),key=lambda n:fix[n]); mv=[softer(m) if m==mv[w] else m for m in mv]
+    most=max(.3,min(.6,1.25*j.blow(a0,t0,M(p,x))))*min(1.4,max(.8,threat**.5)); lo,hi=max(1,a0*.35),max(8,a0*3.5)      # no single hit far beyond what the place was used to
+    for _ in range(24):
+        mid=(lo+hi)/2
+        if sum(j.harm(mv,mid,lv,hp2,t1))<goal and j.blow(mid,t1,mv)<most: lo=mid
+        else: hi=mid
+    a=round((lo+hi)/2) if atk else 0
+    struct.pack_into('<I',q,at[y]+44,hp2); struct.pack_into('<I',q,at[y]+56,a); struct.pack_into('<6H',q,at[y]+98,*mv); mp=max([j.act[0x70+80*m] for m in mv if m]+[0])
+    return k,atk,a
 
 # ---- danger monsters: now and then a roaming monster keeps its own, far higher strength. In a tile, slots 0-4 make mixed groups and slots 5-9 groups of
 # one species; byte 0 is the weight in the draw, byte 1 of slots 5-9 picks the group size (0: always one). A danger monster only gets one slot of the second kind.
@@ -516,6 +588,31 @@ def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story'):
         o+=16+32*cnt
     return bytes(q),bytes(out),bytes(act),bytes(spot),sorted(log)
 
+def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
+    """Evens out every roaming monster and story boss. swaps: roaming monsters, old -> new; bosses: [(strength level, old, new)]."""
+    _,_,at,_,_,wild,_=monster_data(disc); q=bytearray(mon); threat=threat_of(opt['difficulty']); lvl=lambda i:p[at[i]+38]; model=getattr(swaps,'model',{}); H=lambda b,o:struct.unpack_from('<H',b,o)[0]
+    for x in sorted(wild|{HOUNDS}):
+        y=swaps.get(x,x); m=model.get(x,x)
+        if x in AREA_MONSTERS or y in METALS or p[at[x]+34]==6 and y==x: continue
+        if x in METALS: even_out(j,p,q,at,was,now,m,y,lvl(m),threat*.6); continue      # up to eight at once
+        even_out(j,p,q,at,was,now,x,y,lvl(x),threat*max(.45,min(2.2,(lvl(m)/lvl(x))**1.2)))       # a stronger stand-in (wild) is more of a threat, and pays more
+    if bosses is None:
+        groups=[(g if isinstance(g,int) else g[0],L) for t in (SOLO,MINI,TEAM) for g,L in t.items()]; mains=lambda g:MAINS.get(g) or (H(tile0,0x6310+16*g),); bosses=[(L,mains(g),mains(g)) for g,L in groups]
+    S=lambda i,o:struct.unpack_from('<I',p,at[i]+o)[0]; turns=lambda b,i:TURNS[b[at[i]+116]]
+    for L,A,B in bosses:
+        B=[i for i in B if i not in wild] or list(B); team=j.team(was,L,True); w=(2**rng.uniform(-.6,.4),2**rng.uniform(-.5,.3 if L>12 else 0)) if opt['boss_strength']=='wild' else (1,1)
+        def bite(i): v=[sum(j.harm(struct.unpack_from('<6H',p,at[k]+98),S(k,56),p[at[k]+38],S(k,44),team)) for k in (i,)+PHASES.get(i,())]; return sum(v)/len(v)*turns(p,i)
+        hp=sum(S(i,44) for i in A)*w[0]; harm=sum(bite(i) for i in A)*w[1]; whole=sum(S(i,44) for i in B)
+        for b in B:
+            for i in (b,)+PHASES.get(b,()): k,a0,a1=even_out(j,p,q,at,was,now,A[0],i,L,threat,True,(1,turns(q,i)),(hp*S(b,44)/whole,harm/len(B)))
+            for i in CREW.get(b,()):
+                o=at[i]; struct.pack_into('<I',q,o+44,max(1,min(60000,round(struct.unpack_from('<I',q,o+44)[0]*k)))); struct.pack_into('<I',q,o+56,max(1,round(struct.unpack_from('<I',q,o+56)[0]*a1/max(1,a0))))
+    ans={}
+    for L in range(1,61):
+        a,b=j.team(was,L),j.team(now,L); near=sorted((abs(lvl(i)-L),S(i,60)) for i in wild-METALS)[:15]; D=sum(v for _,v in near)/15
+        ans[L]=(j.pace(b,D)/j.pace(a,D),sum(y[1]-x[1] for x,y in zip(a,b))/len(a)/2)
+    return bytes(q),ans
+
 ELF=0xaf000; NAMES=ELF+0x3c77b0-0x100000+0x180; SPARE=ELF+0x2d2830   # program file in the ISO; table choosing the victory text; unused comment
 def victory_text(disc):
     """Four fights hard-code the loser's name ("Evil Jessica is defeated."); let them use the ordinary text, which names whoever was fought.
@@ -574,26 +671,21 @@ def build(disc,seed,opt=None,skip=False):
         log+=['','MONSTERS (area level, was, now)']+[f'{L:3} {mname(x):22} -> {mname(y)}'+(f'  ({n} moves adjusted)' if n else '') for L,x,y,n in g]
     if on('drops'):
         mon,g=roll_drops(disc,items,mon,R('drops'),opt['drops'],worth); log+=['','MONSTER DROPS (monster, was, now)']+[f"{mname(i):22} {items[a]['name']:22} -> {items[b]['name']}" for i,a,b in g]
+    bossswaps=None
     if on('bosses'):
         mon,tile,act,spot,g=roll_bosses(disc,mon,tile,lives,R('bosses'),opt['bosses'],opt['boss_strength']); put('btl_action_def_18.bin',act); put('btl_eventinfo.bin',spot); patches+=victory_text(disc)
-        many=lambda v:' + '.join(mname(i) for i in v)
+        bossswaps=[(L,a,b) for L,_,a,b,_ in g]; many=lambda v:' + '.join(mname(i) for i in v)
         log+=['','BOSSES (strength, place in the story belongs to, now fought there)']+[f'{L:3} {many(a):22} -> {many(b)}'+(f'  ({n} moves adjusted)' if n else '') for L,_,a,b,n in g]
     scaled=not on('monsters') or opt['strength']!='original'
+    loot=None
+    if on('loot'): loot,lootlog=roll_loot(disc.table('treasurelist4.cfg'),R('loot'),opt['loot'],items,worth)
     if opt['difficulty'] and scaled or on('infamous') or opt['danger']:
         ans=None; _,t0,at,slots,sets,wild,_=monster_data(disc)
         if opt['difficulty'] and scaled:
-            table=disc.table('shoplist1.bin'); old=[(k,i,worth(i)*struct.unpack_from('<h',table,0x34+32*k)[0]//100) for k in range(52) for i in struct.unpack_from('<6H',table,0x3c+32*k) if i]
-            near=lambda L:sorted((abs(omon[at[i]+38]-L),struct.unpack_from('<I',omon,at[i]+60)[0]) for i in wild-METALS)[:15]
-            ans=gear_answer(items,par,old,shelves or old,newpar,lambda L:sum(v for _,v in near(L))/15,share_of(opt['difficulty']))
-            lv={i:mon[at[i]+38] for i in wild|{HOUNDS} if i not in METALS and i not in AREA_MONSTERS}; H=lambda b,o:struct.unpack_from('<H',b,o)[0]
-            for tab in (SOLO,MINI,TEAM):
-                for g,L in tab.items():
-                    for j in range(4):
-                        m=H(tile,0x6310+16*(g if isinstance(g,int) else g[0])+4*j)
-                        if m!=65535 and m not in lv:
-                            for i in (m,)+PHASES.get(m,())+CREW.get(m,()): lv[i]=L
-            mon=answer_gear(mon,at,lv,ans)
-            log+=['','MONSTERS ANSWER TO YOUR GEAR (difficulty '+str(opt['difficulty'])+' of 10; area level, HP, attack)']+[f'{L:3}  x{ans[L][0]:.2f}  {ans[L][1]:+.0f}' for L in (1,3,5,8,11,14,17,20,25,30,40)]
+            table=disc.table('shoplist1.bin'); shelf=[(k,i,worth(i)*struct.unpack_from('<h',table,0x34+32*k)[0]//100) for k in range(52) for i in struct.unpack_from('<6H',table,0x3c+32*k) if i]
+            j=Journey(disc,items); cfg=disc.table('treasurelist4.cfg'); was=j.world(par,shelf,cfg); now=j.world(newpar,shelves or shelf,loot or cfg)
+            mon,ans=answer(j,disc,omon,mon,otile,tile,was,now,lives,bossswaps,opt,R('answer'))
+            log+=['',f"MONSTERS ANSWER TO YOUR GEAR (difficulty {opt['difficulty']} of 10; area level, what this seed's gear does to your damage and defence)"]+[f'{L:3}  x{ans[L][0]:.2f}  {2*ans[L][1]:+.0f}' for L in (1,3,5,8,11,14,17,20,25,30,40)]
         if opt['danger'] and opt['monsters']=='random' and scaled:
             mon,tile,g=roll_danger(disc,omon,mon,tile,lives,R('danger'))
             log+=['','DANGER MONSTERS (area level, monster, its own level, number of encounter areas)']+[f'{L:3} {mname(y):22} level {o}, in {n}' for L,y,o,n in g]
@@ -603,7 +695,7 @@ def build(disc,seed,opt=None,skip=False):
     if tile!=otile: put('tiledata_10.bin',tile)
     if mon!=omon: put('btl_monster_param_10.bin',mon)
     if on('loot'):
-        new,g=roll_loot(disc.table('treasurelist4.cfg'),R('loot'),opt['loot'],items,worth); pl=places(disc)
+        new,g=loot,lootlog; pl=places(disc)
         for o,z in disc.where('treasurelist4.cfg'): patches.append((o,new[:z]))
         say=lambda p:items[p[1]]['name'] if p[0]==0 else f'{p[1]} gold' if p[0]==1 else f'Dungeon map #{p[1]}' if p[0]==2 else f'MIMIC (type {p[1]})'
         def where(n):

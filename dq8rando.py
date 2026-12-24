@@ -817,7 +817,7 @@ def roll_sizes(disc,rng,mode):
     return out,log
 
 # Rooms that may move behind another door. All their ways out say "back to where you came from", and neither the room nor anyone in it has a part in the story.
-ROOMS={'inn':'c02i01 m03i01 m04i01 m06i02 m08i03 x01i01','well':'m01i10 m02i06 m04i16 m05i13 s50i01',
+ROOMS={'inn':'c02i01 m03i01 m04i01 m06i02 m08i03 x01i01','well':'m01i10 m02i06 m04i16 m05i13',
  'shop':'m01i04 m04i04 m04i05 m05i04 m07i01 m08i04 m08i05 m08i06 m11i03 m12i01',
  'house':'c02i03 c02i04 c03i04 c03i07 m01i05 m01i06 m01i08 m02i02 m02i04 m04i08 m04i11 m04i12 m04i14 m04i15 m05i03 m05i05 m05i06 m07i02 m07i04 m07i05 m08i08 m08i09 m08i10 m08i11 m08i12 m08i14 m12i02 m12i04 m12i05 x01i03 x01i04 x01i05 x01i06'}
 DOOR=re.compile(rb'(FUNC_EVENT_DATA "event",0,200,)(\d+)(,\d+,\d+,")(\w+)(",[^;]*;\s*FUNC_POS )')

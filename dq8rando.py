@@ -11,7 +11,7 @@ HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(
 from hd6 import HD6
 ROMS=os.path.expanduser('~/retrodeck/roms/ps2'); SRC=os.path.join(ROMS,'Dragon Quest VIII - Journey of the Cursed King.iso')
 SIZE=4180148224; DATA=0x8a90e000; INDEX=(0x439000,188732)      # ISO size; DATA.DAT and DATA.HD6 in the ISO
-CLEAN='f556f918bed4fa8d922dd3a56ef870527283747edfd884d05fcc218b9e791489'   # fingerprint() of an untouched disc
+CLEAN='286fbe51dbe9e1623c835810b0ef1bf77ebaa007b4f4fd79611805bb7075f331'   # fingerprint() of an untouched disc
 WHO=[('Hero',1),('Yangus',2),('Jessica',4),('Angelo',8)]
 SLOTS=[('weapon',1,1),('body',2,2),('shield',3,3),('head',4,4)]   # name, u16 index in gear record, item category
 GEAR=0xB20                                             # 4 x 16-byte records in p_paramlist6.bin; accessories left alone
@@ -25,11 +25,11 @@ SETTINGS={
  'drops':('off','similar','shuffle','chaos'),
  'bosses':('off','similar','random'), 'boss_strength':('story','wild'),
  'prizes':('off','similar','shuffle','random'), 'alchemy':('off','similar','shuffle','random'), 'inns':(False,True),
- 'folk':('off','people','anyone'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
+ 'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
 PRESETS={
- 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',skills='off',spells='off'),
- 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',skills='off',spells='off'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',skills='mixed',spells='swap')}
+ 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,skills='off',spells='off'),
+ 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,skills='off',spells='off'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,skills='mixed',spells='swap')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -250,7 +250,7 @@ def roll_alchemy(items,table,worth,rng,mode,cursed=True):
         else: to=dict(zip(old,rng.sample(pool,len(old))))
         bad=[i for i in old if to[i] in need[i]]
         if mode=='random':
-            for i in bad: to[i]=rng.choice([x for x in pool if x not in need[i] and x not in to.values() and not (x in tiny and k in still)])
+            for i in bad: to[i]=rng.choice([x for x in pool if x not in need[i] and x not in to.values()])
             bad=[]
         if not bad: break
         for i in bad:                                    # trade the few that do not fit with someone else
@@ -479,11 +479,11 @@ class Journey:
                 mv,L=struct.unpack_from('<2H',m,0x20+256*c+8*k)
                 if mv: out.setdefault(CASTERS[c],[]).append((L,mv))
         return out
-    def world(s,start,shoplog,cfg,magic=None):
+    def world(s,start,shoplog,cfg,magic=None,moved={}):
         """Gear on offer: (level, item, chance to have it), best first. shoplog: (shop, item, price of its shelf)."""
         out=[(max(ARRIVE[k],(c/60)**(2/3)),i,.9) for k,i,c in shoplog if k in ARRIVE and 1<=s.items[i]['cat']<=4]; f=0
         for m in ROW.finditer(cfg):
-            n=m[2].decode(); t,v=int(m[3]),int(m[4]); f+=n.startswith('f01')
+            n=m[2].decode(); n=moved.get(n[:6],n[:6])+n[6:]; t,v=int(m[3]),int(m[4]); f+=n.startswith('f01')
             if t==0 and v in s.items and 1<=s.items[v]['cat']<=4: out.append((max(AREA.get(n[:3],3+f*.42),{1:17,2:32}.get(int(m[5].split(b',')[-1]),0))+1,v,.8 if '-tbox-' in n else .45))
         return start,sorted(out,key=lambda x:-s.items[x[1]]['power']),s.learned(magic or s.magic)
     def team(s,world,L,boss=False):
@@ -745,19 +745,20 @@ def members(b):
         q+=n
     return out
 def cast(disc):
-    """{model number: (file, size, set of the animations it knows)}"""
-    exe=disc.read(ELF,2960032); out={}
+    """{model number: (file, size, set of the animations it knows, how much room it takes up)}"""
+    exe=disc.read(ELF,2960032); out={}; bulk=re.compile(rb'BODY_SIZE\s+[\d.]+,\s*([\d.]+)')
     for k in range(CAST_N):
         a,=struct.unpack_from('<I',exe,CAST-EXE+16*k); n=exe[a-EXE:a-EXE+40].split(b'\0')[0].decode('latin1').lower()
         if n not in disc.idx: continue
-        o,z=disc.idx[n]; out[k]=(n,z,frozenset(re.findall(r'^\s*KEY\s+"([^"]*)"',members(disc.read(o,z)).get('info.cfg',b'').decode('cp932','replace'),re.M)))
+        o,z=disc.idx[n]; t=members(disc.read(o,z)).get('info.cfg',b''); w=bulk.search(t); out[k]=(n,z,frozenset(re.findall(r'^\s*KEY\s+"([^"]*)"',t.decode('cp932','replace'),re.M)),float(w[1]) if w else 0)
     return out
 STAND,WALK='立ち','歩き'
-def monster_like(n): return re.match(r'chara/(en|b\d|rg|a\d)',n) is not None
+BEASTS={'gigantesu','berserker','jinmenju','samayoroi','a_ku','o_ku','babysatan','oomedama','baku','bostol','hoimisura','doroningyo','sraim','mp001'}
+def monster_like(n): return re.match(r'chara/(en|b\d|rg|a\d)',n) is not None or n[6:-4] in BEASTS
 def roll_folk(disc,rng,mode):
     """The people in towns and houses trade looks. A look is the whole character: body, clothes and how it moves; words and places stay.
     Everyone who looks alike in a place still does (and the people who were turned into plants stay plants), and no scene needs more memory for its people than it did."""
-    who=cast(disc); pool=[k for k,(n,z,keys) in who.items() if {STAND,WALK}<=keys and 'kage' not in n and n!='chara/baku.chr' and (mode=='anyone' or not monster_like(n))]; tiny={k for k in pool if who[k][0] in ('chara/c007a.chr','chara/sraim.chr')}; patches=[]; log=[]
+    who=cast(disc); pool=[k for k,(n,z,keys,wide) in who.items() if {STAND,WALK}<=keys and wide<=15 and 'kage' not in n and 'shitai' not in n and n!='chara/baku.chr' and (mode=='anyone' or not monster_like(n))]; tiny={k for k in pool if who[k][0] in ('chara/c007a.chr','chara/sraim.chr')}; patches=[]; log=[]
     for f in sorted(n for n in disc.idx if n.startswith(FOLK)):
         o,z=disc.idx[f]; t=disc.read(o,z); scenes=[]; free=set(); fixed=set(); still=set()
         for part in re.split(rb'(?=PROGRESS)',t):
@@ -789,13 +790,86 @@ def roll_folk(disc,rng,mode):
         patches.append((o,new+b'\n'*(len(t)-len(new)))); log+=[(f[len(FOLK):-4],who[a][0],who[b][0]) for a,b in sorted(to.items())]
     return patches,log
 
-def victory_text(disc):
-    """Four fights hard-code the loser's name ("Evil Jessica is defeated."); let them use the ordinary text, which names whoever was fought.
-    The program file's XOR checksum is kept the same, because emulators use it to recognise the game."""
+INDEX2=(0x423800,87092); SONGS=[k for k in range(3,46) if k!=35]       # contents of the archive with the recordings; not the title, the ending and the jingles
+def roll_music(disc,rng):
+    """Songs trade places: their names in the archive's table of contents swap where they point. Entry: u64 = name 18 bits, start sector 22 bits, size/16 24 bits."""
+    raw=disc.read(*INDEX2); at,=struct.unpack_from('<I',raw,40); spot={n:at+8*i for i,(n,_,_) in enumerate(HD6(raw).files)}; out=[]; log=[]
+    for k,j in zip(SONGS,rng.sample(SONGS,len(SONGS))):
+        if k==j: continue
+        a,b=(spot[f'wav/bgm/bg_{x:03}.mwv'] for x in (k,j)); u,v=(struct.unpack_from('<Q',raw,x)[0] for x in (a,b)); out.append((INDEX2[0]+a,struct.pack('<Q',u&0x3ffff|v&~0x3ffff))); log.append((k,j))
+    t=disc.read(*disc.idx['dbg/dbgsnd_1.txt']).decode('cp932','replace').split('\r\n'); name={t[i]:t[i+1].strip() for i in range(0,len(t)-1,2)}; return out,[(name.get(f'@{a}',a),name.get(f'@{b}',b)) for a,b in log]
+
+# Rooms that may move behind another door. All their ways out say "back to where you came from", and neither the room nor anyone in it has a part in the story.
+ROOMS={'inn':'c02i01 m03i01 m04i01 m06i02 m08i03 x01i01','well':'m01i10 m02i06 m04i16 m05i13 s50i01',
+ 'shop':'m01i04 m04i04 m04i05 m05i04 m07i01 m08i04 m08i05 m08i06 m11i03 m12i01',
+ 'house':'c02i03 c02i04 c03i04 c03i07 m01i05 m01i06 m01i08 m02i02 m02i04 m04i08 m04i11 m04i12 m04i14 m04i15 m05i03 m05i05 m05i06 m05i07 m07i02 m07i04 m07i05 m08i08 m08i09 m08i10 m08i11 m08i12 m08i14 m12i02 m12i04 m12i05 x01i03 x01i04 x01i05 x01i06'}
+DOOR=re.compile(rb'(FUNC_EVENT_DATA "event",0,200,)(\d+)(,\d+,\d+,")(\w+)(",[^;]*;\s*FUNC_POS )')
+def door_files(disc): return {n.rsplit('/',1)[1][:-4]:n for n in disc.idx if n.startswith('map/') and n.endswith('.map')}
+def roll_doors(disc,rng,mode):
+    """Swap what is behind doors. A door names a room and which of that room's doors you come in by; the room itself sends you back out where you came from, so only the outside changes.
+    Rooms with two front doors trade with each other, and wells with wells. Returns (patches, {room: the room whose place it took}, log)."""
+    kind={r:k for k,v in ROOMS.items() for r in v.split()}; text={}; doors={}
+    for m,n in door_files(disc).items():
+        o,z=disc.idx[n]; t=disc.read(o,z)
+        for x in DOOR.finditer(t):
+            r=x[4].decode()
+            if r in kind: text[m]=(o,t); doors.setdefault(r,[]).append((m,x.start(2),int(x[2])))
+    nums={r:sorted({k for *_,k in v}) for r,v in doors.items()}; pots={}
+    for r in sorted(doors): pots.setdefault((len(nums[r]),kind[r] if mode=='similar' or kind[r]=='well' else ''),[]).append(r)
+    behind={}
+    for v in pots.values(): behind.update(zip(v,rng.sample(v,len(v))))
+    edits={}
+    for r,q in behind.items():
+        for m,at,k in doors[r]:
+            if q!=r: edits.setdefault(m,{})[at]=(q,nums[q][nums[r].index(k)])
+    patches=[]
+    for m,e in sorted(edits.items()):
+        o,t=text[m]
+        def one(x):
+            if x.start(2) not in e: return x[0]
+            q,k=e[x.start(2)]; return b'%s%d%s%s%s'%(x[1],k,x[3],q.encode(),x[5])
+        new=DOOR.sub(one,t); extra=len(new)-len(t)
+        while extra>0:                                 # a longer door number: drop a few of the tabs that indent the text
+            i=new.rindex(b'\n\t\t'); new=new[:i+1]+new[i+2:]; extra-=1
+        patches.append((o,new+b'\n'*(len(t)-len(new))))
+    return patches,{q:r for r,q in behind.items() if q!=r},[(doors[r][0][0],r,q) for r,q in sorted(behind.items()) if q!=r]
+
+def patch_program(disc,words):
+    """Patches for the program file {address: instruction}. Its XOR checksum is kept the same, because emulators use it to recognise the game."""
     out=[]; fix=0
-    for n in (9014,9015,9016,9030):
-        o=NAMES+4*(n-9001); w,=struct.unpack('<I',disc.read(o,4)); assert w in (0x361690,0x3616a8,0x3616c0); out.append((o,struct.pack('<I',0x3616ec))); fix^=w^0x3616ec
-    w,=struct.unpack('<I',disc.read(SPARE,4)); return out+[(SPARE,struct.pack('<I',w^fix))]
+    for a,w in words.items(): old,=struct.unpack('<I',disc.read(ELF+a-EXE,4)); fix^=old^w; out.append((ELF+a-EXE,struct.pack('<I',w)))
+    return out,fix
+CAVE=0x11c720; ROOM=0x60000    # unused library code in the program; bytes set aside for a visited room's lines
+def door_code():
+    """The game loads what people say (and which innkeeper or shopkeeper they are) once per town, so somebody met behind another town's door would speak the wrong lines.
+    Teach the routines that walk in and out of a room to ask the town loader's own question - does the new place belong to another town? - and to load that town's lines.
+    They go in a block that is set aside behind the lines of the town outside."""
+    V0,V1,A0,A1,A2,T0,S0,S1,S2,S3,GP,SP,RA=2,3,4,5,6,8,16,17,18,19,28,29,31
+    I=lambda op,rs,rt,im:op<<26|rs<<21|rt<<16|im&0xffff
+    R=lambda rs,rt,rd,fn:rs<<21|rt<<16|rd<<11|fn
+    jal=lambda a:3<<26|a>>2; j=lambda a:2<<26|a>>2; mv=lambda d,s:R(s,0,d,0x2d); lw=lambda t,at,s:I(35,s,t,at); sw=lambda t,at,s:I(43,s,t,at); ld=lambda t,at,s:I(55,s,t,at); sd=lambda t,at,s:I(63,s,t,at); add=lambda t,s,k:I(9,s,t,k)
+    block=lambda scene,at:[lw(V0,at,scene),add(V1,0,0x58),R(V0,V1,0,0x18),R(0,0,V0,0x12),0,0,R(V0,scene,V0,0x21)]    # v0 = the scene's memory block number (at)
+    aside=block(A0,0x5384)+[lw(V1,0x64,V0),add(V1,V1,ROOM>>4),j(0x16cbb0),sw(V1,0x64,V0)]                              # town loaded: used += ROOM, then go on to open the next block
+    swap=[add(SP,SP,-0x140),sd(RA,0x110,SP),sd(S0,0x118,SP),sd(S1,0x120,SP),mv(S0,A0),mv(S1,A1),sd(A2,0x128,SP),       # swap(scene, new place, old place)
+     jal(0x18ffc0),mv(A0,A2),'z',0,lw(V0,0x20,V0),0,'z',0,                                                             # came from a place without lines of its own
+     mv(A0,S1),add(A1,SP,0x10),jal(0x18f680),ld(A2,0x128,SP),add(V1,0,1),'n',0]                                        # same town, or a place without lines
+    swap+=block(S0,0x5388)+[lw(T0,0x60,V0),I(15,0,V1,ROOM>>16),R(T0,V1,T0,0x23)]                                        # the bytes set aside end where the next block starts
+    swap+=[I(31,T0,0,k) for k in range(0,0x60,16)]+[add(V1,T0,0x60),sw(V1,0x28,T0),I(13,0,V1,(ROOM>>4)-6),sw(V1,0x30,T0),sw(V1,0x34,T0)]   # an empty memory block
+    swap+=[mv(A0,S0),mv(A1,T0),jal(0x192810),add(A2,SP,0x10)]                                                          # load the lines into it
+    swap=[I(4,V0,0,len(swap)-k-1) if x=='z' else I(5,V0,V1,len(swap)-k-1) if x=='n' else x for k,x in enumerate(swap)]+[ld(RA,0x110,SP),ld(S0,0x118,SP),ld(S1,0x120,SP),R(RA,0,0,8),add(SP,SP,0x140)]
+    at=CAVE+4*len(aside)
+    enter=[add(SP,SP,-32),sd(RA,16,SP),jal(0x183720),0,mv(A0,S0),mv(A1,S2),mv(A2,S1),ld(RA,16,SP),j(at),add(SP,SP,32)]
+    leave=[add(SP,SP,-32),sd(RA,16,SP),lw(V0,-0x6e00,GP),jal(0x190c90),sd(V0,0,SP),mv(A0,S3),lw(A1,-0x6e04,GP),ld(A2,0,SP),ld(RA,16,SP),j(at),add(SP,SP,32)]   # gp-0x6e00: the room, or -1; gp-0x6e04: the town
+    # People turn up according to their own town's story; before its first scene a room would be empty and its shop closed. Rooms (never towns) then use the first scene listed.
+    CTX,B=A1,S0; T=A0
+    early=[lw(CTX,-0x6c60,GP),0,lw(T,0x14,CTX),0,I(5,T,0,10),lw(T,-0x6e00,GP),0,I(6,T,0,7),sw(V1,0x14,CTX),lw(T,0,CTX),0,R(T,B,T,0x2a),I(4,T,0,2),0,sw(B,0,CTX),j(0x1d6520),add(V1,0,1)]
+    T3=11; words=[lw(V0,-0x6e00,GP),0,I(6,V0,0,11),lw(V1,4,T3),0,I(4,V1,0,8),0,lw(V1,4,V1),0,R(A2,V1,V0,0x2a),I(4,V0,0,2),0,mv(A2,V1),0,j(0x1b16a4),lw(A0,8,T3)]     # the same for what they say
+    code=aside+swap+enter+leave+early+words; e=at+4*len(swap); l=e+4*len(enter); f=l+4*len(leave); g=f+4*len(early); w={CAVE+4*k:x for k,x in enumerate(code)}
+    w.update({0x340b98:jal(CAVE),0x340058:jal(e),0x17d224:jal(l),0x17dfbc:jal(l),0x1d6518:j(f),0x1b169c:j(g)}); return w
+
+def victory_text(disc):
+    """Four fights hard-code the loser's name ("Evil Jessica is defeated."); let them use the ordinary text, which names whoever was fought."""
+    at=[NAMES+4*(n-9001) for n in (9014,9015,9016,9030)]; assert all(struct.unpack('<I',disc.read(o,4))[0] in (0x361690,0x3616a8,0x3616c0) for o in at); return {o-ELF+EXE:0x3616ec for o in at}
 CLEARING='map/e01/e01.stb'; CLEARING_SHA='e03d64445df4c8546064f5509f27cab6228fe3365cd84f2c756fa41716a7634f'
 INTRO=0x36c40                                 # first step of the opening cutscene in that script
 KEEP=((0x36c40,0x36c58),                      # start of a scene
@@ -821,7 +895,7 @@ def build(disc,seed,opt=None,skip=False):
     for k,v in opt.items():
         if k not in SETTINGS or v not in SETTINGS[k]: sys.exit(f'unknown setting {k}={v}')
     """Returns (patches, spoiler lines)."""
-    items=load_items(disc); patches=skip_intro(disc) if skip else []; log=[]
+    items=load_items(disc); patches=skip_intro(disc) if skip else []; log=[]; program={}
     R=lambda part:random.Random(f'{seed}:{part}')
     put=lambda name,data:patches.extend((o,data[:z]) for o,z in disc.where(name))
     dat=disc.table('itemdat2.bin'); odat=dat
@@ -856,6 +930,10 @@ def build(disc,seed,opt=None,skip=False):
         new,g=roll_skills(disc.table('skilllist6.bin'),R('skills'),opt['skills']); put('skilllist6.bin',new); log+=['','SKILLS (hero, tree, points, was, now)']+[f'{WHO[TREES[t][0]][0]:8} {TREES[t][1]:11} {p:3}  {word(a):24} -> {word(b)}' for t,p,a,b in g]
     if on('folk'):
         a,g=roll_folk(disc,R('folk'),opt['folk']); patches+=a; pl=places(disc); log+=['','TOWNSFOLK (place, was, now)']+[f"{(pl.get(p) or p)+' ('+p+')':44} {a[6:-4]:10} -> {b[6:-4]}" for p,a,b in g]
+    moved={}
+    if on('doors'):
+        a,moved,g=roll_doors(disc,R('doors'),opt['doors']); patches+=a; program.update(door_code()); pl=places(disc); say2=lambda r:(pl.get(r) or r).replace('<endash>','-'); log+=['','DOORS (the door that led to, now leads to)']+[f'{say2(r):40} -> {say2(q)}' for m,r,q in g]
+    if opt['music']: a,g=roll_music(disc,R('music')); patches+=a; log+=['','MUSIC (was, now)']+[f'{x:55} -> {y}' for x,y in g]
     if newpar!=par: put('p_paramlist6.bin',newpar)
     if dat!=odat: put('itemdat2.bin',dat)
     mon=omon=disc.table('btl_monster_param_10.bin'); mname=lambda i,at={}: at.setdefault(i,next(omon[o:o+32].split(b'\0')[0].decode('latin1') for o in range(80,80+128*603,128) if struct.unpack_from('<H',omon,o+122)[0]==i))
@@ -867,7 +945,7 @@ def build(disc,seed,opt=None,skip=False):
         mon,g=roll_drops(disc,items,mon,R('drops'),opt['drops'],worth); log+=['','MONSTER DROPS (monster, was, now)']+[f"{mname(i):22} {items[a]['name']:22} -> {items[b]['name']}" for i,a,b in g]
     bossswaps=None
     if on('bosses'):
-        mon,tile,act,spot,g=roll_bosses(disc,mon,tile,lives,R('bosses'),opt['bosses'],opt['boss_strength']); put('btl_action_def_18.bin',act); put('btl_eventinfo.bin',spot); patches+=victory_text(disc)
+        mon,tile,act,spot,g=roll_bosses(disc,mon,tile,lives,R('bosses'),opt['bosses'],opt['boss_strength']); put('btl_action_def_18.bin',act); put('btl_eventinfo.bin',spot); program.update(victory_text(disc))
         bossswaps=[(L,a,b) for L,_,a,b,_ in g]; many=lambda v:' + '.join(mname(i) for i in v)
         log+=['','BOSSES (strength, place in the story belongs to, now fought there)']+[f'{L:3} {many(a):22} -> {many(b)}'+(f'  ({n} moves adjusted)' if n else '') for L,_,a,b,n in g]
     scaled=not on('monsters') or opt['strength']!='original'
@@ -876,7 +954,7 @@ def build(disc,seed,opt=None,skip=False):
     if opt['difficulty'] and scaled or on('infamous') or opt['danger']:
         ans=None; _,t0,at,slots,sets,wild,_=monster_data(disc)
         if opt['difficulty'] and scaled:
-            j=Journey(disc,items); cfg=disc.table('treasurelist4.cfg'); was=j.world(par,shelf,cfg); now=j.world(newpar,shelves or shelf,loot or cfg,magic)
+            j=Journey(disc,items); cfg=disc.table('treasurelist4.cfg'); was=j.world(par,shelf,cfg); now=j.world(newpar,shelves or shelf,loot or cfg,magic,moved)
             mon,ans=answer(j,disc,omon,mon,otile,tile,was,now,lives,bossswaps,opt,R('answer'))
             log+=['',f"MONSTERS ANSWER TO YOUR GEAR (difficulty {opt['difficulty']} of 10; area level, what this seed's gear does to your damage and defence)"]+[f'{L:3}  x{ans[L][0]:.2f}  {2*ans[L][1]:+.0f}' for L in (1,3,5,8,11,14,17,20,25,30,40)]
         if opt['danger'] and opt['monsters']=='random' and scaled:
@@ -895,6 +973,7 @@ def build(disc,seed,opt=None,skip=False):
             a=n.split('-')[0]; return 'World map' if a=='f01' else pl.get(a) or a
         lk={1:" [Thief's Key]",2:' [Magic Key]'}
         log+=['','WORLD LOOT']+[f'{where(n)+" ("+n+")"+lk.get(l,""):62} {say(a):22} -> {say(b)}' for n,l,a,b in g]
+    if program: a,fix=patch_program(disc,program); w,=struct.unpack('<I',disc.read(SPARE,4)); patches+=a+[(SPARE,struct.pack('<I',w^fix))]
     return patches,log
 
 def game_name(seed,opt,skip=False): return f'Dragon Quest VIII - {TITLES[preset_of(opt)]} {seed}'+' (no intro)'*skip
@@ -909,7 +988,8 @@ def fingerprint(disc):
     h=hashlib.sha256(disc.read(ELF,2960032)+disc.read(*INDEX)+disc.read(SHOP_BIN+PRICE_FN-OVL,PRICE_LEN))
     for n in TABLES:
         for o,z in disc.where(n): h.update(disc.read(o,z))
-    h.update(disc.read(*disc.idx[CLEARING]))
+    h.update(disc.read(*disc.idx[CLEARING])+disc.read(*INDEX2)+disc.read(*disc.idx['dbg/dbgsnd_1.txt']))
+    for n in sorted(n for n in disc.idx if n.startswith(FOLK) or n.startswith('map/') and n.endswith('.map')): h.update(disc.read(*disc.idx[n]))
     return h.hexdigest()
 def open_game(path):
     """Opens the player's ISO for reading, or stops with a message that says what is wrong with it."""

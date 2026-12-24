@@ -17,5 +17,7 @@
 !/tools/fight.c
 !/tools/test_extras.py
 !/tools/test_folk.py
+!/tools/test_doors.py
+!/tools/test_build.py
 __pycache__/
 *.iso

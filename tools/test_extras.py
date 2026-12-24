@@ -41,3 +41,10 @@ for s in range(S0,S0+N):
         assert sorted(g)==sorted(struct.unpack_from('<H',b,0x20+256*c+8*k)[0] for c in range(3) for k in range(32)); assert P[0xbf0:0xc80]==Q[0xbf0:0xc80]                            # Yangus untouched
         assert any(struct.unpack_from('<2H',b,0x20+8*k)[0] in HEAL and struct.unpack_from('<2H',b,0x20+8*k)[1]<=10 for k in range(32))
 print(N,'seeds pass from',S0)
+raw=d.read(*INDEX2); was=HD6(raw).files
+for s in range(S0,S0+N*10):                             # music: names keep their place, every song still exists once, jingles and everything else untouched
+    pa,g=roll_music(d,random.Random(s)); b=bytearray(raw)
+    for o,x in pa: b[o-INDEX2[0]:o-INDEX2[0]+len(x)]=x
+    now=HD6(bytes(b)).files; assert [n for n,*_ in now]==[n for n,*_ in was] and sorted(x[1:] for x in now)==sorted(x[1:] for x in was) and len(g)>30
+    assert all(a==c or re.fullmatch(r'wav/bgm/bg_0(0[3-9]|[1-3]\d|4[0-5]).mwv',a[0]) for a,c in zip(was,now))
+print('music passes')

@@ -12,6 +12,6 @@ for s in range(S0,S0+N):
                 if x==b'PROGRESS': assert p==q; sc.append([set(),set()]); continue
                 a,c=int(p[1]),int(q[1]); sc[-1][0].add(a); sc[-1][1].add(c)
                 if a!=c:
-                    assert p[2]==b'0' and p[8]==b'""',(n,p); assert STAND in who[c][2] and WALK in who[c][2]; assert mode=='anyone' or not monster_like(who[c][0]); assert p[7]!=b'0' or who[c][0] not in ('chara/c007a.chr','chara/sraim.chr'),(n,q)
+                    assert p[2]==b'0' and p[8]==b'""',(n,p); assert STAND in who[c][2] and WALK in who[c][2]; assert who[c][3]<=15 and (mode=='anyone' or not monster_like(who[c][0])); assert p[7]!=b'0' or who[c][0] not in ('chara/c007a.chr','chara/sraim.chr'),(n,q)
             for a,c in sc: assert len(a)==len(c) and sum(map(size,c))<=sum(map(size,a)),n
 print(N,'seeds pass from',S0,'-',len(pa),'places')

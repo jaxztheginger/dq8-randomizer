@@ -5,20 +5,25 @@ import tkinter as tk, tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 import dq8rando as R
 
-NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.2'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
+NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.3'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
 BASE=os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__)); GAMES='Randomized Games'; SPOILERS='Spoiler Lists'; PARTS='randomizer_files'
 FILES=getattr(sys,'_MEIPASS',os.path.join(BASE,'packaging'))
 BG,PANEL,LINE,FG,DIM,GOLD,INK,BAD,GOOD='#101a33','#1a2747','#3a4a78','#f2f4fb','#aab5d3','#f5c542','#1c1600','#ff9d8a','#8fe0a0'
 
 CARDS=[('balance','Full Balance','Everything is swapped for something of similar worth. Close to the normal difficulty.'),
        ('peak','Peak Randomization','Anything can be anywhere, with enemies scaled to where you meet them. Fun and challenging.'),
-       ('chaos','Utter Chaos','Full send. Brand new loot, wild shops, wild monster strength. The story can still be finished.')]
+       ('chaos','Utter Chaos','Full send. New loot, wild monsters, a strange new cast, and doors that lead who knows where. The story can still be finished.')]
 C=lambda key,label,*choices:(key,label,choices)
-PAGES=[('Starting gear',[
+PAGES=[('Heroes',[
           C('gear','Starting gear',('off','Original'),('balanced','Random, about as strong as the original'),('random','Fully random')),
-          C('gear_cursed','Cursed gear can appear'),C('gear_fill','Also fill empty equipment slots'),C('gear_resale','Limit resale price, so lucky gear is not free money')]),
+          C('gear_cursed','Cursed gear can appear'),C('gear_fill','Also fill empty equipment slots'),C('gear_resale','Limit resale price, so lucky gear is not free money'),
+          C('skills','Skill trees',('off','Original'),('order','Same skills in a new order'),('mixed','Any skill in any of the hero\'s trees')),
+          C('spells','Spells from leveling up',('off','Original'),('levels','Learned at different levels'),('swap','Hero, Jessica and Angelo trade spells'))]),
        ('Loot',[C('loot','Chests, pots, and field items',('off','Original'),('similar','Trade places with something of similar worth'),('shuffle','Trade places with anything'),('chaos','Brand new items from the whole game'))]),
-       ('Shops',[C('shops','What shops sell',('off','Original'),('similar','Similar items for the price'),('random','Any gear or item'),('chaos','Anything, gear and items mixed')),C('shops_cursed','Cursed gear can appear'),C('shop_basics','Healing and Holy Water always stay on sale where they normally are')]),
+       ('Shops and prizes',[C('shops','What shops sell',('off','Original'),('similar','Similar items for the price'),('random','Any gear or item'),('chaos','Anything, gear and items mixed')),C('shops_cursed','Cursed gear can appear'),C('shop_basics','Healing and Holy Water always stay on sale where they normally are'),
+          C('prizes','Casino and mini medal prizes',('off','Original'),('similar','Something of similar worth'),('shuffle','Prizes trade places'),('random','Anything from the whole game')),
+          C('alchemy','Alchemy pot results',('off','Original'),('similar','Something of similar worth'),('shuffle','Results trade places'),('random','Anything from the whole game')),
+          C('inns','Random inn prices')]),
        ('Enemies and drops',[
           C('monsters','Monsters',('off','Original'),('similar','Trade places with monsters of similar level'),('random','Trade places with any monster')),
           C('strength','Monster strength',('area','Fits the area'),('wild','Swings from half to double the area\'s level'),('original','No scaling (you may get stuck!)')),
@@ -29,9 +34,13 @@ PAGES=[('Starting gear',[
           C('danger','Danger monsters (rare)')]),
        ('Bosses',[
           C('bosses','Bosses',('off','Original'),('similar','Trade places with bosses from nearby in the story'),('random','Trade places with any boss')),
-          C('boss_strength','Boss strength',('story','Fits the point in the story'),('wild','A bit stronger or weaker by chance'))])]
+          C('boss_strength','Boss strength',('story','Fits the point in the story'),('wild','A bit stronger or weaker by chance'))]),
+       ('World',[
+          C('folk','Townsfolk',('off','Original'),('people','Look like other people'),('anyone','Look like anyone, even monsters')),
+          C('doors','Doors of houses and shops',('off','Original'),('similar','Lead to a similar place somewhere else'),('random','Lead anywhere')),
+          C('music','Songs trade places')])]
 NEEDS={'gear_cursed':'gear','gear_fill':'gear','gear_resale':'gear','shops_cursed':'shops','strength':'monsters','metals':'monsters','danger':'monsters','mimics':'monsters','shop_basics':'shops','boss_strength':'bosses'}
-NOTES={'Loot':'Keys, orbs, and story items always stay where they belong.','Shops':'Prices never change: they belong to the shelf, not the item.',
+NOTES={'World':'People keep their words and their shops. Places the story needs never move, and every door leads back to where you came from.','Loot':'Keys, orbs, and story items always stay where they belong.','Shops and prizes':'Shop prices never change: they belong to the shelf, not the item.',
        'Bosses':'Key items still drop, and the story goes on as normal. The tutorial fight and the finale never change.'}
 
 def clean_env():
@@ -143,6 +152,13 @@ DANGER_TIP=('In some areas after the first one, a monster keeps its own, much hi
 SKIP_TIP=('Skips the long opening cutscene. After you name your Hero, the game goes straight to the tutorial clearing with you in control.\n\n'
           'Note: the screen may stay black for several seconds while the clearing loads. This is normal.')
 
+def upgrade(o):
+    """Options saved by an older version: a style stays that style, and what is new stays Original in custom settings."""
+    if any(k not in R.SETTINGS or v not in R.SETTINGS[k] for k,v in o.items()): return dict(R.PRESETS['peak'])
+    if set(o)==set(R.SETTINGS): return o
+    for p in R.PRESETS.values():
+        if all(p[k]==v or k=='difficulty' for k,v in o.items()): return dict(p)
+    return {**{k:'off' if 'off' in c else c[0] for k,c in R.SETTINGS.items()},**o}
 class Cancelled(Exception): pass
 
 class Window(Base):
@@ -207,7 +223,7 @@ class Window(Base):
         try:
             with open(s.cfg,encoding='utf-8') as f: d=json.load(f)
             s.source=str(d.get('source') or ''); s.out=str(d.get('out') or s.out); o=d.get('options') or {}
-            if set(o)==set(R.SETTINGS) and all(o[k] in R.SETTINGS[k] for k in o): s.opt=o
+            if o: s.opt=upgrade(o)
             s.v_old.set(d.get('delete_old') is True); s.v_skip.set(d.get('skip_intro') is True)
         except (OSError,ValueError,AttributeError,TypeError): pass
     def save(s):
@@ -266,7 +282,7 @@ class Window(Base):
         s.links.pack_forget(); t=s.v_seed.get().strip()
         if not (t.isascii() and t.isdigit() and len(t)<19): s.say('The seed must be a whole number, up to 18 digits.',BAD); return
         skip=s.v_skip.get()
-        if not skip and all(s.opt[k]=='off' for k in ('gear','loot','shops','monsters','infamous','drops','bosses')): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
+        if not skip and all(s.opt[k] in ('off',False) for k in ('gear','loot','shops','monsters','infamous','drops','bosses','prizes','alchemy','inns','folk','doors','music','skills','spells')): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
         name=R.game_name(int(t),s.opt,skip); out=os.path.join(s.out,name+'.iso'); n=2
         if os.path.exists(out) and R.preset_of(s.opt)!='custom': s.say('You already have this exact game. Press "New seed" to make a different one.',BAD); return
         while os.path.exists(out): out=os.path.join(s.out,f'{name} ({n}).iso'); n+=1

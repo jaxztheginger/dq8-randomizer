@@ -456,10 +456,11 @@ def roll_tricks(disc,mon,tile,rng):
     for i in wild&set(own):
         for m in moves(p,i):
             if trick(m): first[m]=min(first.get(m,99),p[at[i]+38]); need[m]=need.get(m,own[i])&own[i]
+    first[21]=max(16,first.get(21,0))                     # Thwack, like Whack
     if 9 in first: first[9]=26                            # Kaboom: see roll_monsters
     q=bytearray(mon); log=[]
     for i in sorted((wild|{HOUNDS})&set(own)-AREA_MONSTERS-METALS-story):
-        L=q[at[i]+38]; old=moves(mon,i); can=sorted(m for m in need if need[m]<=own[i] and first[m]<=(L if m in (19,21,23) else L*1.25+3) and m not in old)     # whack and its family: never early
+        L=q[at[i]+38]; old=moves(mon,i); can=sorted(m for m in need if need[m]<=own[i] and first[m]<=(L if m in (19,21,23,90) else L*1.25+3) and m not in old)     # instant death: never early
         spots=[k for k in range(6) if trick(old[k])]; plain=[k for k in range(6) if old[k]==ATTACK]
         if len(plain)>2 and len(spots)<3: spots.append(rng.choice(plain))                       # everybody gets something new, and still hits things
         new=list(old)

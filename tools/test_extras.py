@@ -54,3 +54,34 @@ for s in range(S0,S0+N*3):                              # sizes: same length, ne
         assert all(.2<=f<=2 for _,f in g),(s,m,[x for x in g if not .2<=x[1]<=2]); assert all((re.match(r'(en|b)\d',n) or n in BEASTS) if m=='monsters' else True for n in names)
         for o,b in pa: a=d.read(o,len(b)); v=re.findall(rb'\d\.\d\d',b); assert SCALE.fullmatch(a) and len(a)==len(b) and len(v)==3 and len(set(v))==1 and re.sub(rb'\d\.\d\d',b'1.00',b)==a
 print('sizes pass')
+mon,tile=d.table('btl_monster_param_10.bin'),d.table('tiledata_10.bin'); _,_,at,slots,sets,wild,_=monster_data(d); own=motions(d); word=action_names(d); mv=lambda b,i:struct.unpack_from('<6H',b,at[i]+98); H=lambda b,o:struct.unpack_from('<H',b,o)[0]; users={}
+for i in wild&set(own):
+    for m in mv(mon,i): users.setdefault(m,[]).append(i)
+size=sizes(d); told=0
+for s in range(S0,S0+N*20):
+    q,g=roll_tricks(d,mon,tile,random.Random(s)); assert len(g)>200 and len(q)==len(mon); hit={at[i] for _,i,_ in g}; told+=sum(len(v) for *_,v in g)
+    for k in range(80,80+128*603,128):                  # only moves and MP change, only for roaming monsters
+        a,b=mon[k:k+128],q[k:k+128]; assert a==b if k not in hit else a[:48]+a[52:98]+a[110:]==b[:48]+b[52:98]+b[110:]
+    for L,i,v in g:
+        assert ATTACK in mv(q,i) or ATTACK not in mv(mon,i) or mv(mon,i).count(ATTACK)<3
+        for a,b in v: assert set.intersection(*[own[u] for u in users[b]])<=own[i] and not NO_TRICK.search(word[b]) and b!=ATTACK
+    q,t,g=roll_arena(d,mon,tile,random.Random(s)); a=0x6310+16*76; assert t[:a]==tile[:a] and t[a+16*24:]==tile[a+16*24:]; ids={H(tile,a+16*n+4*j) for n in range(24) for j in range(3)}
+    assert sorted(H(t,a+16*n+4*j) for n in range(24) for j in (0,1,2)) and {H(t,a+16*n+4*j) for n in range(24) for j in range(3)}==ids
+    for k in range(80,80+128*603,128): assert mon[k:k+128]==q[k:k+128] or H(mon,k+122) in ids
+    for was,now in g:                                   # each place keeps its numbers, each team fits
+        assert sum(size[i][0] for i in now)<=129 and sum(size[i][1]+size[i][2]*now.count(i) for i in set(now))<=1816
+        for x,y in zip(was,now): assert mon[at[x]+44:at[x]+48]==q[at[y]+44:at[y]+48] and mon[at[x]+52:at[x]+64]==q[at[y]+52:at[y]+64] and any(mv(q,y))
+print('monster moves and arena pass, new moves per seed',told//(N*20))
+for s in range(S0,S0+N):                                # colours: only palette bytes, never the see-through value, heroes alike in all their files
+    for m in SETTINGS['colours'][1:]:
+        pa,g=roll_colours(d,random.Random(s),m); assert len(g)>150 and len({o for o,_ in pa})==len(pa); names=dict(g); assert ('c001' in names)==(m=='all'); iv=sorted((o,o+len(b)) for o,b in pa); assert all(a[1]<=b[0] for a,b in zip(iv,iv[1:]))
+        for o,b in pa[::7]: a=d.read(o,len(b)); assert a[3::4]==b[3::4] and len(b)%64==0
+print('colours pass')
+kinds=set(); pairs2=0; BG=list(SOLO)+[x for k in MINI for x in k]
+for s in range(S0,S0+N*10):                             # twins: only bosses that stood alone, never the giants, those that change form or those with a certain drop; no other fight changes
+    a={o:b for o,b in build(d,s,dict(off,bosses='random'))[0]}; b={o:b for o,b in build(d,s,dict(off,bosses='random',twins=True))[0]}; k=d.where('tiledata_10.bin')[0][0]; mm=b[d.where('btl_monster_param_10.bin')[0][0]]; assert set(a)==set(b)
+    assert all(x==y for i,(x,y) in enumerate(zip(a[k],b[k])) if (i-0x6310)//16 not in BG or i<0x6310)
+    for g in BG:
+        x,y=(struct.unpack_from('<8H',z[k],0x6310+16*g) for z in (a,b)); assert x[:2]==y[:2] and y[4:]==x[4:]
+        if y[2]!=65535: assert y[2]==y[0] and y[1]==y[3]==0 and y[0] not in PHASES and y[0] not in CREW and y[0] not in (308,291,339) and not mm[at[y[0]]+78]; kinds.add(y[0]); pairs2+=1
+assert pairs2; print('twins pass',len(kinds),'kinds of twin bosses')

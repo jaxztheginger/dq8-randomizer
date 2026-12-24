@@ -25,11 +25,11 @@ SETTINGS={
  'drops':('off','similar','shuffle','chaos'),
  'bosses':('off','similar','random'), 'boss_strength':('story','wild'),
  'prizes':('off','similar','shuffle','random'), 'alchemy':('off','similar','shuffle','random'), 'inns':(False,True),
- 'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'sizes':('off','monsters','people','both'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
+ 'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'sizes':('off','monsters','people','both'), 'tricks':(False,True), 'arena':(False,True), 'twins':(False,True), 'colours':('off','monsters','people','all'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
 PRESETS={
- 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,sizes='off',skills='off',spells='off'),
- 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,sizes='off',skills='off',spells='off'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,sizes='both',skills='mixed',spells='swap')}
+ 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=False,twins=False,colours='off',skills='off',spells='off'),
+ 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=True,twins=False,colours='off',skills='off',spells='off'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,sizes='both',tricks=True,arena=True,twins=True,colours='monsters',skills='mixed',spells='swap')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -436,6 +436,63 @@ def roll_monsters(disc,p,rng,helpers=False,mode='random',strength='area',metals=
         o=0x42+4*k; v=H(hab,o)
         if v in to: struct.pack_into('<H',hab,o,to[v])
     to=Swaps(to); to.model=near; return bytes(q),bytes(tile),bytes(hab),to,sorted(log)
+NO_TRICK=re.compile('ATTACK|MESSAGE|MASSAGE|GUARD|DO NOTHING|PARAMETER|CALL|Called|Flee|Definite|Slime Comb|Kamikazee|MASSIVE HIT 2|PSYCHE UP [234]')
+IDLE={'歩き','走り','ガード','ガード入り','ガード戻り','マヒ','立ち','立ち2','ダメージ','眠りマヒ','避け','逃げ','死に'}      # walking, guarding, being hit: no move needs these
+def motions(disc):
+    """monster id -> names of the motions its model has"""
+    b=disc.table('btl_monster_id_6.bin') if disc.where('btl_monster_id_6.bin') else disc.read(*disc.idx['bin/btl_monster_id_6.bin']); own={}; files={}
+    for k in range(603):
+        r=b[0x40+128*k:0xc0+128*k]; f='chara/'+r[0x20:0x5c].split(b'\0')[0].decode('latin1')
+        if len(r)<128 or f not in disc.idx: continue
+        if f not in files: files[f]={x.decode('cp932','replace') for x in re.findall(rb'KEY\s+"([^"]+)"',disc.read(*disc.idx[f]))}-IDLE
+        own.setdefault(struct.unpack_from('<h',r,0x68)[0],files[f])
+    return own
+def roll_tricks(disc,mon,tile,rng):
+    """Roaming monsters learn each other's spells, breaths, dances and special moves. A monster only learns what its model can act out:
+    it has every motion that all original users of the move share. Nothing stronger than the area can take; plain attacks, calls for help and story fights stay."""
+    p,t,at,slots,sets,wild,_=monster_data(disc); H=lambda b,o:struct.unpack_from('<H',b,o)[0]; act=disc.table('btl_action_def_18.bin'); word=action_names(disc); own=motions(disc)
+    moves=lambda b,i:struct.unpack_from('<6H',b,at[i]+98); story={H(tile,o) for o in sets if (o-0x6310)//16>30}|{124,204,319,378}
+    trick=lambda m:m and m!=ATTACK and not NO_TRICK.search(word.get(m,'ATTACK')); first={}; need={}
+    for i in wild&set(own):
+        for m in moves(p,i):
+            if trick(m): first[m]=min(first.get(m,99),p[at[i]+38]); need[m]=need.get(m,own[i])&own[i]
+    if 9 in first: first[9]=26                            # Kaboom: see roll_monsters
+    q=bytearray(mon); log=[]
+    for i in sorted((wild|{HOUNDS})&set(own)-AREA_MONSTERS-METALS-story):
+        L=q[at[i]+38]; old=moves(mon,i); can=sorted(m for m in need if need[m]<=own[i] and first[m]<=(L if m in (19,21,23) else L*1.25+3) and m not in old)     # whack and its family: never early
+        spots=[k for k in range(6) if trick(old[k])]; plain=[k for k in range(6) if old[k]==ATTACK]
+        if len(plain)>2 and len(spots)<3: spots.append(rng.choice(plain))                       # everybody gets something new, and still hits things
+        new=list(old)
+        for k in spots:
+            if not can: break
+            z=[m for m in can if first[m]>=L*.4] or can; m=rng.choice(z if rng.random()<.75 else can); can.remove(m); new[k]=m
+        if new==list(old): continue
+        mp=max(act[0x70+80*m] for m in new if m); struct.pack_into('<6H',q,at[i]+98,*new); struct.pack_into('<I',q,at[i]+48,max(struct.unpack_from('<I',q,at[i]+48)[0],mp*3))
+        log.append((L,i,[(a,b) for a,b in zip(old,new) if a!=b]))
+    return bytes(q),sorted(log)
+def roll_arena(disc,mon,tile,rng):
+    """The rival teams of the monster arena (preset groups 76-99, two ranks lower to higher) get new members. Each rival has a record of its own, used nowhere else.
+    The numbers belong to the place, so every rank stays as hard as it was; moves too strong for a rank step down or become a plain attack."""
+    H=lambda b,o:struct.unpack_from('<H',b,o)[0]; at=monster_data(disc)[2]; size=sizes(disc); teams=[[0x6310+16*g+4*j for j in range(3)] for g in range(76,100)]; moves=lambda b,i:struct.unpack_from('<6H',b,at[i]+98)
+    rank={}; first={}
+    for n,v in enumerate(teams):
+        for o in v: rank.setdefault(H(tile,o),n)
+    for i,n in rank.items():
+        for m in moves(mon,i): first[m]=min(first.get(m,99),n)
+    ids=sorted(set(rank)-{870}); fits=lambda v:sum(size[i][0] for i in v)<=129 and sum(size[i][1]+size[i][2]*v.count(i) for i in set(v))<=1816     # 870: the liquid metal slime stays; limits: the original's largest team
+    while True:
+        new=ids[:]; rng.shuffle(new); to=dict(zip(ids,new)); to[870]=870
+        if all(fits([to[H(tile,o)] for o in v]) for v in teams): break
+    q=bytearray(mon); out=bytearray(tile)
+    for x,y in to.items():
+        a,b=at[x],at[y]; q[b+38]=mon[a+38]; q[b+44:b+48]=mon[a+44:a+48]; q[b+52:b+64]=mon[a+52:a+64]; q[b+116]=mon[a+116]; q[b+118]=mon[a+118]; mv=[]
+        for m in moves(mon,y):
+            f=next((f for f in FAMILIES if m in f),(m,)); ok=[z for z in f if first.get(z,99)<=rank[x]+4]; mv.append(m if m in ok or not m else max(ok,key=lambda z:first[z]) if ok else ATTACK)
+        struct.pack_into('<6H',q,b+98,*mv)
+        struct.pack_into('<I',q,b+48,max(struct.unpack_from('<I',mon,k+48)[0] for k in (a,b)))
+    for v in teams:
+        for o in v: struct.pack_into('<H',out,o,to[H(tile,o)])
+    return bytes(q),bytes(out),[([H(tile,o) for o in v],[H(out,o) for o in v]) for v in teams]
 def roll_drops(disc,items,p,rng,mode='shuffle',worth=None):
     """Every item dropped by a roaming monster changes hands; drop rates stay. Story fights and quest items are left alone."""
     _,t,at,_,_,wild,_=monster_data(disc); slots=[]
@@ -639,8 +696,8 @@ def derange(keys,rng,value=None):
         v=list(keys); rng.shuffle(v)
         if value: z=neighbours(keys,value,rng,2.5); v=[z[k] for k in keys]
         if all(a!=b for a,b in zip(keys,v)): return dict(zip(keys,v))
-def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story'):
-    """p, tile: monster and encounter tables, already randomized or not. to: roaming swaps already made."""
+def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story',twins=None):
+    """p, tile: monster and encounter tables, already randomized or not. to: roaming swaps already made. twins: dice for bosses that come as a pair."""
     p0,t0,at,slots,sets,wild,_=monster_data(disc); act0=disc.table('btl_action_def_18.bin'); act=bytearray(act0); spot=bytearray(disc.table('btl_eventinfo.bin'))
     q=bytearray(p); out=bytearray(tile); size=sizes(disc); H=lambda b,o:struct.unpack_from('<H',b,o)[0]; moves=lambda i:struct.unpack_from('<6H',p0,at[i]+98)
     stat=lambda i:struct.unpack_from('<7I',p0,at[i]+44); group=lambda g:[(H(t0,0x6310+16*g+4*j),H(t0,0x6312+16*g+4*j)) for j in range(4)]; log=[]
@@ -665,14 +722,19 @@ def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story'):
     def loot(i,src):                                      # +72 items, +76 rates, +78 always-drop flag belong to the slot
         q[at[i]+72:at[i]+79]=p0[at[src]+72:at[src]+79] if src else bytes((0,0,0,0,7,7,0))
     def put(g,src): out[0x6310+16*g:0x6320+16*g]=t0[0x6310+16*src:0x6320+16*src]
-    lead=lambda k:k if isinstance(k,int) else k[0]; where={}
+    lead=lambda k:k if isinstance(k,int) else k[0]; where={}; double=set()
     for tab in (SOLO,MINI):                               # one boss for one boss: takes the slot's numbers exactly
         for x,y in derange(list(tab),rng,tab.get if mode=='similar' else None).items():
             a,b=group(lead(x))[0][0],group(lead(y))[0][0]; ch=0; sw=swing(tab[x])
             for i in (b,)+PHASES.get(b,()): ch+=write(i,tab[x],p0[at[a]+38],bent(stat(a),sw),(p0[at[a]+116],p0[at[a]+118])); loot(i,a)
             for g in (x if isinstance(x,tuple) else (x,)):
                 put(g,lead(y)); struct.pack_into('<H',out,0x6312+16*g,H(t0,0x6312+16*g)); where[g]=(a,b)
-            log.append((tab[x],lead(x),(a,),(b,),ch))
+            pair=twins and twins.random()<.4 and all(not H(t0,0x6312+16*g) for g in (x if isinstance(x,tuple) else (x,))) and not PHASES.get(b) and not CREW.get(b) and not set(moves(b))&KEEP and not q[at[b]+78] and 2*size[b][0]<=120 and size[b][1]+2*size[b][2]<=1140      # no change of form, no helpers, no item the story counts on; three giants are too heavy: the game would leave the second one out
+            if pair:
+                for g in (x if isinstance(x,tuple) else (x,)): struct.pack_into('<2H',out,0x6314+16*g,b,H(out,0x6312+16*g)); double.add(g)
+                o=at[b]; hp,=struct.unpack_from('<I',q,o+44); st,=struct.unpack_from('<I',q,o+56); xp=struct.unpack_from('<2I',q,o+64)
+                struct.pack_into('<I',q,o+44,max(1,round(hp*.55))); struct.pack_into('<I',q,o+56,max(1,round(st*.8))); struct.pack_into('<2I',q,o+64,*(v//2 for v in xp))
+            log.append((tab[x],lead(x),(a,),(b,b) if pair else (b,),ch))
     pool=[(p[at[j]+38],j) for i in sorted(wild) for j in (to.get(i,i),) if (i in to or i not in {122,210,211}) and j in wild and p[at[j]+34]!=6 and j not in METALS|AREA_MONSTERS and size[j][0]<=22 and size[j][1]<=460
           and not set(struct.unpack_from('<6H',p,at[j]+98))&(RUNAWAY|{178,179,180})]
     for x,y in derange(list(TEAM),rng,TEAM.get if mode=='similar' else None).items():
@@ -701,7 +763,7 @@ def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story'):
         num,cnt=struct.unpack_from('<I',spot,o)[0],struct.unpack_from('<I',spot,o+12)[0]; g=num-9001+31
         if g in where:
             a,b=where[g]; assert cnt==1 and H(spot,o+16)==a
-            if g in TEAM: struct.pack_into('<I',spot,o,1)  # several may stand here: let the game line them up as usual
+            if g in TEAM or g in double: struct.pack_into('<I',spot,o,1)  # several may stand here: let the game line them up as usual
             else: struct.pack_into('<I',spot,o+16,b)
         o+=16+32*cnt
     return bytes(q),bytes(out),bytes(act),bytes(spot),sorted(log)
@@ -814,6 +876,37 @@ def roll_sizes(disc,rng,mode):
         if high: f=max(min(f,max(1,45/high),max(1,32/wide) if wide else 9),min(1,4/high))           # nothing gets lost in the grass or fills the screen
         if f'{f:.2f}'=='1.00': continue
         out.append((o+m.start(),m[1]+b'%.2f'%f+m[2]+b'%.2f'%f+m[3]+b'%.2f'%f)); log.append((n[6:-4],f))
+    return out,log
+
+def palettes(b):
+    """Places of the colour tables (offset, length) in a model file: 32-bit palettes of its TIM2 pictures"""
+    at=b.find(b'TIM2'); out=[]
+    while at>=0:
+        many=struct.unpack_from('<H',b,at+6)[0]; o=at+16
+        if b[at+4] in (3,4) and 0<many<9:
+            for _ in range(many):
+                if o+48>len(b): break
+                _,clut,image,head,n,_,_,kind,deep=struct.unpack_from('<3I2H4B',b,o)
+                if clut and kind&63==3 and deep in (4,5) and clut==4*n and o+head+image+clut<=len(b): out.append((o+head+image,clut))
+                o+=head+image+clut                    # the total in the header is often too large
+        at=b.find(b'TIM2',max(o,at+4))
+    return out
+def turn_colours(b,angle):
+    """Turns every colour (R G B A) round the colour circle; black, grey and white stay, and so does the brightness."""
+    c,s=math.cos(angle),math.sin(angle); k=(1-c)/3; w=s/3**.5; out=bytearray(b); m=((c+k,k-w,k+w),(k+w,c+k,k-w),(k-w,k+w,c+k))
+    for o in range(0,len(b),4):
+        x,y,z=b[o:o+3]
+        for j,(p,q,r) in enumerate(m): out[o+j]=max(0,min(255,round(p*x+q*y+r*z)))
+    return bytes(out)
+def roll_colours(disc,rng,mode):
+    """Everybody in new colours: one turn of the colour circle for each model, the same in all files of a hero."""
+    folk={n for n,*_ in cast(disc).values() if not n.startswith('chara/c')}; out=[]; log=[]; base=rng.random(); done={}
+    for n in sorted(n for n in disc.idx if n.startswith('chara/') and n.endswith(('.chr','.pak'))):
+        name=n[6:-4]; beast=re.match(r'(en|b)\d',name) is not None or name in BEASTS; hero=re.match(r'c\d+',name)
+        if not (beast and mode in ('monsters','all') or n in folk and not beast and mode in ('people','all') or hero and mode=='all'): continue
+        key=hero[0] if hero else name; turn=random.Random(f'{base}:{key}').uniform(50,310); o,z=disc.idx[n]; b=disc.read(o,z); spots=palettes(b)
+        for a,l in spots: out.append((o+a,turn_colours(b[a:a+l],math.radians(turn))))
+        if spots and key not in done: done[key]=1; log.append((key,turn))
     return out,log
 
 # Rooms that may move behind another door. All their ways out say "back to where you came from", and neither the room nor anyone in it has a part in the story.
@@ -952,6 +1045,7 @@ def build(disc,seed,opt=None,skip=False):
         a,moved,g=roll_doors(disc,R('doors'),opt['doors']); patches+=a; program.update(door_code()); pl=places(disc); say2=lambda r:(pl.get(r) or r).replace('<endash>','-'); log+=['','DOORS (the door that led to, now leads to)']+[f'{say2(r):40} -> {say2(q)}' for m,r,q in g]
     if opt['music']: a,g=roll_music(disc,R('music')); patches+=a; log+=['','MUSIC (was, now)']+[f'{x:55} -> {y}' for x,y in g]
     if on('sizes'): a,g=roll_sizes(disc,R('sizes'),opt['sizes']); patches+=a; log+=['','SIZES (model, times its normal size)']+[f'{n:28} x{f:.2f}' for n,f in g]
+    if on('colours'): a,g=roll_colours(disc,R('colours'),opt['colours']); patches+=a; log+=['','COLOURS (model, turned round the colour circle by)']+[f'{n:28} {f:.0f} degrees' for n,f in g]
     if newpar!=par: put('p_paramlist6.bin',newpar)
     if dat!=odat: put('itemdat2.bin',dat)
     mon=omon=disc.table('btl_monster_param_10.bin'); mname=lambda i,at={}: at.setdefault(i,next(omon[o:o+32].split(b'\0')[0].decode('latin1') for o in range(80,80+128*603,128) if struct.unpack_from('<H',omon,o+122)[0]==i))
@@ -963,9 +1057,13 @@ def build(disc,seed,opt=None,skip=False):
         mon,g=roll_drops(disc,items,mon,R('drops'),opt['drops'],worth); log+=['','MONSTER DROPS (monster, was, now)']+[f"{mname(i):22} {items[a]['name']:22} -> {items[b]['name']}" for i,a,b in g]
     bossswaps=None
     if on('bosses'):
-        mon,tile,act,spot,g=roll_bosses(disc,mon,tile,lives,R('bosses'),opt['bosses'],opt['boss_strength']); put('btl_action_def_18.bin',act); put('btl_eventinfo.bin',spot); program.update(victory_text(disc))
+        mon,tile,act,spot,g=roll_bosses(disc,mon,tile,lives,R('bosses'),opt['bosses'],opt['boss_strength'],R('twins') if opt['twins'] else None); put('btl_action_def_18.bin',act); put('btl_eventinfo.bin',spot); program.update(victory_text(disc))
         bossswaps=[(L,a,b) for L,_,a,b,_ in g]; many=lambda v:' + '.join(mname(i) for i in v)
         log+=['','BOSSES (strength, place in the story belongs to, now fought there)']+[f'{L:3} {many(a):22} -> {many(b)}'+(f'  ({n} moves adjusted)' if n else '') for L,_,a,b,n in g]
+    if opt['arena']:
+        mon,tile,g=roll_arena(disc,mon,tile,R('arena')); log+=['','MONSTER ARENA (rival teams from the first fight to the last: was, now)']+[f"{' + '.join(map(mname,a)):60} -> {' + '.join(map(mname,b))}" for a,b in g]
+    if opt['tricks']:
+        words=dict(words or action_names(disc)); words.update({ATTACK:'attack',153:'mighty blow',262:'Psyche Up'}); mon,g=roll_tricks(disc,mon,tile,R('tricks')); log+=['','MONSTER MOVES (area level, monster, was, now)']+[f"{L:3} {mname(i):22} "+', '.join(f'{word(a)} -> {word(b)}' for a,b in v) for L,i,v in g]
     scaled=not on('monsters') or opt['strength']!='original'
     loot=None
     if on('loot'): loot,lootlog=roll_loot(disc.table('treasurelist4.cfg'),R('loot'),opt['loot'],items,worth)

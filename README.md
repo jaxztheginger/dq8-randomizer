@@ -110,16 +110,19 @@ If you are low on space, look for leftover `.iso` files of about 4.2 GB in those
 | Skills and spells | Which skill trees hold which abilities, and who learns which spell at which level. |
 | Monsters | Which monsters live where, scaled to the area. Metal slimes, mimics, and rare "danger monsters" are optional. |
 | Infamous monsters | The named monsters you see walking around on the map trade places. |
+| Monster moves | Monsters learn each other's spells, breaths, dances, and special moves, as far as their bodies can act them out. |
 | Drops | What wild monsters drop. |
-| Bosses | Bosses trade places and are scaled to that point in the story. Key items still drop. |
+| Bosses | Bosses trade places and are scaled to that point in the story. Key items still drop. Optionally, some bring a twin, each about half as strong. |
+| Monster arena | The rival teams get new members. Each rank stays as hard as it was. |
 | Townsfolk | What people look like: other people, or anyone at all, monsters included. They keep their words and their shops. |
 | Doors | What is behind the doors of houses, shops, inns, and wells. The people inside come along with the room, so an inn is still an inn, and every door leads back to where you came from. |
 | Giants and dwarves | How big people and monsters are drawn. |
+| Colours | Monsters, people, or everyone get new colours. |
 | Music | Songs trade places. |
 
-The last four are only switched on in Utter Chaos, along with the inns, skills, and spells.
+Townsfolk, doors, sizes, colours, and music are only switched on in Utter Chaos, along with the inns, skills, spells, and monster moves. If you play with an HD texture pack, recoloured monsters and people show their original, less sharp textures.
 
-Some fights always stay as they were, because changing them could break the game: the tutorial, one cutscene fight, the final battles, the dragon trials, the monster arena, and a few special monster teams. Rooms that the story needs stay behind their own doors, and so do churches, castles, towers, and dungeons.
+Some fights always stay as they were, because changing them could break the game: the tutorial, one cutscene fight, the final battles, the dragon trials, and a few special monster teams. Rooms that the story needs stay behind their own doors, and so do churches, castles, towers, and dungeons.
 
 ### Difficulty
 

@@ -13,6 +13,10 @@ choose), and a list of everything that moved is saved in "Spoiler Lists".
 Each game needs about 4.5 GB. Play it in PCSX2 like any other PS2 game, and
 start a New Game to get the new starting gear.
 
+DIFFICULTY
+Monsters and bosses are adjusted to the gear your seed gives you. 5 aims to
+feel like the original game, higher is harder, and 0 switches it off.
+
 SKIPPING THE OPENING CUTSCENE
 Tick "Skip the opening cutscene" and a new game goes straight to the tutorial
 clearing. The screen may stay black for several seconds while it loads, which

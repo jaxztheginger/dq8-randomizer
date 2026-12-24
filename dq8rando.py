@@ -25,11 +25,11 @@ SETTINGS={
  'drops':('off','similar','shuffle','chaos'),
  'bosses':('off','similar','random'), 'boss_strength':('story','wild'),
  'prizes':('off','similar','shuffle','random'), 'alchemy':('off','similar','shuffle','random'), 'inns':(False,True),
- 'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
+ 'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'sizes':('off','monsters','people','both'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
 PRESETS={
- 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,skills='off',spells='off'),
- 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,skills='off',spells='off'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,skills='mixed',spells='swap')}
+ 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,sizes='off',skills='off',spells='off'),
+ 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,sizes='off',skills='off',spells='off'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,sizes='both',skills='mixed',spells='swap')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -799,10 +799,27 @@ def roll_music(disc,rng):
         a,b=(spot[f'wav/bgm/bg_{x:03}.mwv'] for x in (k,j)); u,v=(struct.unpack_from('<Q',raw,x)[0] for x in (a,b)); out.append((INDEX2[0]+a,struct.pack('<Q',u&0x3ffff|v&~0x3ffff))); log.append((k,j))
     t=disc.read(*disc.idx['dbg/dbgsnd_1.txt']).decode('cp932','replace').split('\r\n'); name={t[i]:t[i+1].strip() for i in range(0,len(t)-1,2)}; return out,[(name.get(f'@{a}',a),name.get(f'@{b}',b)) for a,b in log]
 
+BODY=re.compile(rb'BODY_SIZE\s+([\d.]+),\s*([\d.]+)'); SCALE=re.compile(rb'(\n[ \t]*SCALE[ \t]+)1\.00([ \t]*,[ \t]*)1\.00([ \t]*,[ \t]*)1\.00')
+def roll_sizes(disc,rng,mode):
+    """Giants and dwarves: a model's own drawing scale. How much room it takes up is a separate number and stays, so nobody can block a way."""
+    who=cast(disc); folk={n for n,*_ in who.values() if not n.startswith('chara/c')}; out=[]; log=[]; base=rng.random()     # chara/c...: the heroes and their company
+    for n in sorted(n for n in disc.idx if n.startswith('chara/') and n.endswith('.chr')):
+        beast=re.match(r'chara/(en|b)\d',n) is not None or n[6:-4] in BEASTS
+        if not (beast and mode!='people' or n in folk and not beast and mode!='monsters'): continue
+        r=random.Random(f'{base}:'+re.match(r'chara/(\D+\d*)',n)[1]); x=r.random(); f=r.uniform(.45,.65) if x<.2 else r.uniform(1.5,2) if x>.8 else r.uniform(.75,1.35)
+        o,z=disc.idx[n]; b=disc.read(o,z); at=b.find(b'BODY_SIZE'); m=SCALE.search(b); w=BODY.match(b,at) if at>=0 else None
+        if not m or not w: continue
+        high,wide=float(w[1]),float(w[2])
+        if not beast: f=min(max(f,.6),1.5)
+        if high: f=max(min(f,max(1,45/high),max(1,32/wide) if wide else 9),min(1,4/high))           # nothing gets lost in the grass or fills the screen
+        if f'{f:.2f}'=='1.00': continue
+        out.append((o+m.start(),m[1]+b'%.2f'%f+m[2]+b'%.2f'%f+m[3]+b'%.2f'%f)); log.append((n[6:-4],f))
+    return out,log
+
 # Rooms that may move behind another door. All their ways out say "back to where you came from", and neither the room nor anyone in it has a part in the story.
 ROOMS={'inn':'c02i01 m03i01 m04i01 m06i02 m08i03 x01i01','well':'m01i10 m02i06 m04i16 m05i13 s50i01',
  'shop':'m01i04 m04i04 m04i05 m05i04 m07i01 m08i04 m08i05 m08i06 m11i03 m12i01',
- 'house':'c02i03 c02i04 c03i04 c03i07 m01i05 m01i06 m01i08 m02i02 m02i04 m04i08 m04i11 m04i12 m04i14 m04i15 m05i03 m05i05 m05i06 m05i07 m07i02 m07i04 m07i05 m08i08 m08i09 m08i10 m08i11 m08i12 m08i14 m12i02 m12i04 m12i05 x01i03 x01i04 x01i05 x01i06'}
+ 'house':'c02i03 c02i04 c03i04 c03i07 m01i05 m01i06 m01i08 m02i02 m02i04 m04i08 m04i11 m04i12 m04i14 m04i15 m05i03 m05i05 m05i06 m07i02 m07i04 m07i05 m08i08 m08i09 m08i10 m08i11 m08i12 m08i14 m12i02 m12i04 m12i05 x01i03 x01i04 x01i05 x01i06'}
 DOOR=re.compile(rb'(FUNC_EVENT_DATA "event",0,200,)(\d+)(,\d+,\d+,")(\w+)(",[^;]*;\s*FUNC_POS )')
 def door_files(disc): return {n.rsplit('/',1)[1][:-4]:n for n in disc.idx if n.startswith('map/') and n.endswith('.map')}
 def roll_doors(disc,rng,mode):
@@ -934,6 +951,7 @@ def build(disc,seed,opt=None,skip=False):
     if on('doors'):
         a,moved,g=roll_doors(disc,R('doors'),opt['doors']); patches+=a; program.update(door_code()); pl=places(disc); say2=lambda r:(pl.get(r) or r).replace('<endash>','-'); log+=['','DOORS (the door that led to, now leads to)']+[f'{say2(r):40} -> {say2(q)}' for m,r,q in g]
     if opt['music']: a,g=roll_music(disc,R('music')); patches+=a; log+=['','MUSIC (was, now)']+[f'{x:55} -> {y}' for x,y in g]
+    if on('sizes'): a,g=roll_sizes(disc,R('sizes'),opt['sizes']); patches+=a; log+=['','SIZES (model, times its normal size)']+[f'{n:28} x{f:.2f}' for n,f in g]
     if newpar!=par: put('p_paramlist6.bin',newpar)
     if dat!=odat: put('itemdat2.bin',dat)
     mon=omon=disc.table('btl_monster_param_10.bin'); mname=lambda i,at={}: at.setdefault(i,next(omon[o:o+32].split(b'\0')[0].decode('latin1') for o in range(80,80+128*603,128) if struct.unpack_from('<H',omon,o+122)[0]==i))

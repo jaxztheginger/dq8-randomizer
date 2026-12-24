@@ -48,3 +48,9 @@ for s in range(S0,S0+N*10):                             # music: names keep thei
     now=HD6(bytes(b)).files; assert [n for n,*_ in now]==[n for n,*_ in was] and sorted(x[1:] for x in now)==sorted(x[1:] for x in was) and len(g)>30
     assert all(a==c or re.fullmatch(r'wav/bgm/bg_0(0[3-9]|[1-3]\d|4[0-5]).mwv',a[0]) for a,c in zip(was,now))
 print('music passes')
+for s in range(S0,S0+N*3):                              # sizes: same length, never the heroes, only the three numbers change, sensible limits, variants alike
+    for m in SETTINGS['sizes'][1:]:
+        pa,g=roll_sizes(d,random.Random(s),m); assert len(g)>50 and len(pa)==len(g); names=[n for n,_ in g]; assert not [n for n in names if re.match(r'c\d',n)]
+        assert all(.2<=f<=2 for _,f in g),(s,m,[x for x in g if not .2<=x[1]<=2]); assert all((re.match(r'(en|b)\d',n) or n in BEASTS) if m=='monsters' else True for n in names)
+        for o,b in pa: a=d.read(o,len(b)); v=re.findall(rb'\d\.\d\d',b); assert SCALE.fullmatch(a) and len(a)==len(b) and len(v)==3 and len(set(v))==1 and re.sub(rb'\d\.\d\d',b'1.00',b)==a
+print('sizes pass')

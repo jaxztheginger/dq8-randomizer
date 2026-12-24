@@ -38,6 +38,7 @@ PAGES=[('Heroes',[
        ('World',[
           C('folk','Townsfolk',('off','Original'),('people','Look like other people'),('anyone','Look like anyone, even monsters')),
           C('doors','Doors of houses and shops',('off','Original'),('similar','Lead to a similar place somewhere else'),('random','Lead anywhere')),
+          C('sizes','Giants and dwarves',('off','Off'),('monsters','Monsters'),('people','People'),('both','Everyone but the heroes')),
           C('music','Songs trade places')])]
 NEEDS={'gear_cursed':'gear','gear_fill':'gear','gear_resale':'gear','shops_cursed':'shops','strength':'monsters','metals':'monsters','danger':'monsters','mimics':'monsters','shop_basics':'shops','boss_strength':'bosses'}
 NOTES={'World':'People keep their words and their shops. Places the story needs never move, and every door leads back to where you came from.','Loot':'Keys, orbs, and story items always stay where they belong.','Shops and prizes':'Shop prices never change: they belong to the shelf, not the item.',
@@ -282,7 +283,7 @@ class Window(Base):
         s.links.pack_forget(); t=s.v_seed.get().strip()
         if not (t.isascii() and t.isdigit() and len(t)<19): s.say('The seed must be a whole number, up to 18 digits.',BAD); return
         skip=s.v_skip.get()
-        if not skip and all(s.opt[k] in ('off',False) for k in ('gear','loot','shops','monsters','infamous','drops','bosses','prizes','alchemy','inns','folk','doors','music','skills','spells')): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
+        if not skip and all(s.opt[k] in ('off',False) for k in ('gear','loot','shops','monsters','infamous','drops','bosses','prizes','alchemy','inns','folk','doors','music','sizes','skills','spells')): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
         name=R.game_name(int(t),s.opt,skip); out=os.path.join(s.out,name+'.iso'); n=2
         if os.path.exists(out) and R.preset_of(s.opt)!='custom': s.say('You already have this exact game. Press "New seed" to make a different one.',BAD); return
         while os.path.exists(out): out=os.path.join(s.out,f'{name} ({n}).iso'); n+=1

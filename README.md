@@ -1,6 +1,6 @@
 # Dragon Quest VIII Randomizer
 
-Makes a randomized copy of **Dragon Quest VIII: Journey of the Cursed King** for PlayStation 2 (US version, SLUS-21207). New gear, loot, shops, monsters, drops, and bosses, with a simple window and no setup beyond the installer. Your original game is only read, never changed.
+Makes a randomized copy of **Dragon Quest VIII: Journey of the Cursed King** for PlayStation 2 (US version, SLUS-21207). New gear, loot, shops, monsters, bosses, skills, and more, all the way to towns full of the wrong people, with a simple window and no setup beyond the installer. Your original game is only read, never changed.
 
 ![The randomizer window](packaging/images/window.png)
 
@@ -43,8 +43,8 @@ Each randomized game takes about 4.5 GB, so pick a drive with room.
 2. Pick a style:
    - **Full Balance**: everything is swapped for something of similar worth.
    - **Peak Randomization**: anything can be anywhere, with enemies scaled to where you meet them.
-   - **Utter Chaos**: brand new loot, shops that sell anything, and wild monster strength.
-3. Fine-tune it in the tabs, if you like. Tick **Skip the opening cutscene** to [start in the clearing](#skipping-the-opening-cutscene).
+   - **Utter Chaos**: brand new loot, shops that sell anything, wild monster strength, and a world that makes no sense: doors lead to other towns, dragons stand in for villagers, and the music is all over the place.
+3. Fine-tune it in the tabs, if you like. Everything can be switched off on its own. Tick **Skip the opening cutscene** to [start in the clearing](#skipping-the-opening-cutscene).
 4. Click **Randomize!**
 5. Open the new `.iso` in [PCSX2](https://pcsx2.net) like any other PS2 game, and start a **New Game** to get your new starting gear.
 
@@ -103,16 +103,35 @@ If you are low on space, look for leftover `.iso` files of about 4.2 GB in those
 |---|---|
 | Starting gear | Weapons, armor, shields, and helmets for all four characters. Cursed gear and a resale limit are optional. |
 | Loot | Chests, pots, and field items. Keys, orbs, and story items stay put. |
-| Shops | What is for sale. Each shelf keeps its original price. |
-| Monsters | Which monsters live where, scaled to the area. Metal slimes and mimics are optional. |
+| Shops | What is for sale. Each shelf keeps its original price. Healing items and other basics can stay in stock. |
+| Prizes | Casino prizes and mini medal rewards. |
+| Alchemy | What comes out of the alchemy pot. |
+| Inns | What a night costs. |
+| Skills and spells | Which skill trees hold which abilities, and who learns which spell at which level. |
+| Monsters | Which monsters live where, scaled to the area. Metal slimes, mimics, and rare "danger monsters" are optional. |
+| Infamous monsters | The named monsters you see walking around on the map trade places. |
 | Drops | What wild monsters drop. |
 | Bosses | Bosses trade places and are scaled to that point in the story. Key items still drop. |
+| Townsfolk | What people look like: other people, or anyone at all, monsters included. They keep their words and their shops. |
+| Doors | What is behind the doors of houses, shops, inns, and wells. The people inside come along with the room, so an inn is still an inn, and every door leads back to where you came from. |
+| Giants and dwarves | How big people and monsters are drawn. |
+| Music | Songs trade places. |
 
-Some fights always stay as they were, because changing them could break the game: the tutorial, one cutscene fight, the final battles, the dragon trials, the monster arena, and a few special monster teams. Areas and load zones are not randomized.
+The last four are only switched on in Utter Chaos, along with the inns, skills, and spells.
+
+Some fights always stay as they were, because changing them could break the game: the tutorial, one cutscene fight, the final battles, the dragon trials, the monster arena, and a few special monster teams. Rooms that the story needs stay behind their own doors, and so do churches, castles, towers, and dungeons.
+
+### Difficulty
+
+Random gear can make you far too strong or far too weak for the monsters you meet. The **difficulty** slider answers that: monsters and bosses are adjusted to the gear, shops, and loot of your seed, at every stage of the story.
+
+- **5** (Full Balance and Peak Randomization) aims to feel like the original game. It was tuned by simulating a very large number of battles with both.
+- **6** (Utter Chaos) is a bit harder. Higher numbers get mean, and lower ones are relaxed.
+- **0** switches the adjustment off, so you get whatever the dice give you.
 
 ## How it works
 
-The program copies your `.iso` and changes only the game's data tables in the copy: gear, treasure, shops, monsters, encounters, and boss fights. If you skip the opening cutscene, it shortens that scene's script. It also makes two small changes to the game's code, so that shop prices belong to the shelf and the victory message names the boss you really beat. Afterwards it reads every change back to check it. Boss fights keep their place in the story, so winning one always moves the story on, whoever you fought.
+The program copies your `.iso` and changes only the game's data tables in the copy: gear, treasure, shops, monsters, encounters, and boss fights, and more, depending on what you switch on. If you skip the opening cutscene, it shortens that scene's script. It also makes a few small changes to the game's code: shop prices belong to the shelf, the victory message names the boss you really beat, and people behind a door from another town bring their own lines along. Afterwards it reads every change back to check it. Boss fights keep their place in the story, so winning one always moves the story on, whoever you fought.
 
 ## Known limits
 

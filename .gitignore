@@ -12,5 +12,8 @@
 !/tools/test_monsters.py
 !/tools/test_rando.py
 !/tools/verify_iso.py
+!/tools/simfight.py
+!/tools/worst.py
+!/tools/fight.c
 __pycache__/
 *.iso

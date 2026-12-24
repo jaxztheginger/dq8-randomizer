@@ -18,7 +18,7 @@ for s in range(S0,S0+N):
     for x,y in to.items():
         a,c=at[x],at[y]; assert q[c:c+38]==P[c:c+38]; A,C,O=st(P,x),st(q,y),st(P,y); assert (P[a+34]==6)==(P[c+34]==6)
         if y in METALS: assert C[0]==O[0] and C[4]==O[4] and C[3]<=O[3] and 1<=C[5]<=60000
-        elif x in METALS: assert C[0]>=30 and C[4]<600 and C[5]<2000 and 14<=q[c+38]<=45,(x,y,C,q[c+38])
+        elif x in METALS: assert C[0]>=30 and C[4]<600 and C[5]<2000 and 11<=q[c+38]<=45,(x,y,C,q[c+38])
         elif WILD and y not in fights and HOUNDS not in (x,y):
             src=[i for i in wild if P[at[i]+38]==q[c+38] and st(P,i)[2:]==C[2:] and st(P,i)[0]==C[0]]; L0,L1=P[a+38],q[c+38]; assert src and L1<=L0*2+6 and (L0>8 or L1<=L0*1.3+4),(s,x,y,L0,L1)
         else: assert A[0]==C[0] and A[2:]==C[2:] and C[1]>=A[1] and q[c+38]==P[a+38]

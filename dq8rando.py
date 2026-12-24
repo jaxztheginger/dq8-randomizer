@@ -27,7 +27,7 @@ SETTINGS={
 PRESETS={
  'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story'),
  'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=3,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild')}
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -346,7 +346,7 @@ ARRIVE={0:1,1:1,2:1,3:6,4:9,5:9,6:11,8:11,9:13,10:13,11:14,12:17,13:17,14:19,15:
 JOIN=(1,1,9,13)
 AREA={'m01':1,'d01':4,'s50':3,'m02':6,'t01':8,'m03':9,'s01':11,'x02':12,'s02':13,'d05':13,'m06':14,'c02':15,'s08':15,'d02':16,'s11':10,'d09':18,'m04':19,'s05':20,'d03':21,'s13':22,'c03':24,'d04':25,'m05':26,'m10':26,'r02':26,'x04':27,'s16':38,'s25':27,'x03':29,'c04':30,'m08':31,'t03':33,'m09':34,'d10':35,'s14':35,'d07':37,'m07':37,'x01':38,'m12':39,'t02':40,'t04':40,'c01':24,'x05':43,'s18':8,'s22':30,'s35':42,'s36':42,'s40':42,'s41':30,'s42':42,'d06':44,'d11':50,'d12':50,'m11':50,'r01':44}   # map -> area level when the story gets there (estimated)
 DIFFICULTY={0:'Off',3:'Relaxed',5:'Normal',7:'Tough',10:'Brutal'}
-THREAT=((0,.5),(3,.72),(5,1),(7,1.35),(10,2))            # setting -> threat aimed for, compared with the original game
+THREAT=((0,.5),(3,.88),(5,1.25),(7,1.7),(10,2.6))        # setting -> threat aimed for. Because no single hit may be extreme, 1.25 plays out about like the original game
 def threat_of(n): a,b=next((a,b) for a,b in zip(THREAT,THREAT[1:]) if n<=b[0]); return a[1]*(b[1]/a[1])**((n-a[0])/(b[0]-a[0]))
 LUCK=.15                                                 # how much of a lucky (or unlucky) start in gear stays with the player
 def grown(param,c,stat,L): return sum(param[0x20+704*c+99*stat:][:L])      # stats: HP MP strength agility resilience wisdom skill points
@@ -438,9 +438,10 @@ def even_out(j,p,q,at,old,new,x,y,L,threat,boss=False,turns=(1,1),want=None):
         if sum(fix)/6*j.tension(mv)<=goal*.8 or max(fix)<=.02: break
         w=max(range(6),key=lambda n:fix[n]); mv=[softer(m) if m==mv[w] else m for m in mv]
     most=max(.3,min(.6,1.25*j.blow(a0,t0,M(p,x))))*min(1.4,max(.8,threat**.5)); lo,hi=max(1,a0*.35),max(8,a0*3.5)      # no single hit far beyond what the place was used to
+    tense=j.tension(mv)**.7 or 1
     for _ in range(24):
         mid=(lo+hi)/2
-        if sum(j.harm(mv,mid,lv,hp2,t1))<goal and j.blow(mid,t1,mv)<most: lo=mid
+        if sum(j.harm(mv,mid,lv,hp2,t1))<goal and j.blow(mid,t1,mv)*tense<most: lo=mid
         else: hi=mid
     a=round((lo+hi)/2) if atk else 0
     struct.pack_into('<I',q,at[y]+44,hp2); struct.pack_into('<I',q,at[y]+56,a); struct.pack_into('<6H',q,at[y]+98,*mv); mp=max([j.act[0x70+80*m] for m in mv if m]+[0])
@@ -595,7 +596,7 @@ def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
         y=swaps.get(x,x); m=model.get(x,x)
         if x in AREA_MONSTERS or y in METALS or p[at[x]+34]==6 and y==x: continue
         if x in METALS: even_out(j,p,q,at,was,now,m,y,lvl(m),threat*.6); continue      # up to eight at once
-        even_out(j,p,q,at,was,now,x,y,lvl(x),threat*max(.45,min(2.2,(lvl(m)/lvl(x))**1.2)))       # a stronger stand-in (wild) is more of a threat, and pays more
+        even_out(j,p,q,at,was,now,x,y,lvl(x),threat*(.85 if lvl(x)<10 else 1)*max(.45,min(1.8,(lvl(m)/lvl(x))**1.2)))       # a stronger stand-in (wild) is more of a threat, and pays more
     if bosses is None:
         groups=[(g if isinstance(g,int) else g[0],L) for t in (SOLO,MINI,TEAM) for g,L in t.items()]; mains=lambda g:MAINS.get(g) or (H(tile0,0x6310+16*g),); bosses=[(L,mains(g),mains(g)) for g,L in groups]
     S=lambda i,o:struct.unpack_from('<I',p,at[i]+o)[0]; turns=lambda b,i:TURNS[b[at[i]+116]]
@@ -604,7 +605,8 @@ def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
         def bite(i): v=[sum(j.harm(struct.unpack_from('<6H',p,at[k]+98),S(k,56),p[at[k]+38],S(k,44),team)) for k in (i,)+PHASES.get(i,())]; return sum(v)/len(v)*turns(p,i)
         hp=sum(S(i,44) for i in A)*w[0]; harm=sum(bite(i) for i in A)*w[1]; whole=sum(S(i,44) for i in B)
         for b in B:
-            for i in (b,)+PHASES.get(b,()): k,a0,a1=even_out(j,p,q,at,was,now,A[0],i,L,threat,True,(1,turns(q,i)),(hp*S(b,44)/whole,harm/len(B)))
+            for i in (b,)+PHASES.get(b,()): k,a0,a1=even_out(j,p,q,at,was,now,A[0],i,L,threat**.6*(1.4 if L<17 else .8 if L==28 else 1),True,(1,turns(q,i)),(hp*S(b,44)/whole,harm/len(B)))
+            for i in PHASES.get(b,()): struct.pack_into('<I',q,at[i]+44,max(1,min(60000,round(struct.unpack_from('<I',q,at[b]+44)[0]*S(i,44)/S(b,44)))))      # a boss that changes form keeps one HP pool
             for i in CREW.get(b,()):
                 o=at[i]; struct.pack_into('<I',q,o+44,max(1,min(60000,round(struct.unpack_from('<I',q,o+44)[0]*k)))); struct.pack_into('<I',q,o+56,max(1,round(struct.unpack_from('<I',q,o+56)[0]*a1/max(1,a0))))
     ans={}

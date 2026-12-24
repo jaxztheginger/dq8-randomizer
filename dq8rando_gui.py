@@ -68,7 +68,7 @@ class Base(tk.Tk):
             try: ctypes.windll.shcore.SetProcessDpiAwareness(1); ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('DQ8Randomizer')
             except (OSError,AttributeError): pass
         super().__init__(className=NAME.replace(' ','')); s.withdraw(); s.title(title); s.configure(bg=BG); s.k=max(1.0,s.winfo_fpixels('1i')/96)
-        room=max(.8,(s.winfo_screenheight()-90)/892)                 # the main window is about 892 high at normal size
+        room=max(.75,(s.winfo_screenheight()-90)/912)                 # the main window is about 912 high at normal size
         if room<s.k: s.k=room; s.tk.call('tk','scaling',room*96/72)    # small screen or large text: shrink to fit
         fam=tkfont.nametofont('TkDefaultFont').actual('family') if not WIN else 'Segoe UI'
         for n in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'): tkfont.nametofont(n).configure(family=fam,size=10)

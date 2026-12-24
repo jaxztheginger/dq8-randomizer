@@ -15,5 +15,6 @@
 !/tools/simfight.py
 !/tools/worst.py
 !/tools/fight.c
+!/tools/test_extras.py
 __pycache__/
 *.iso

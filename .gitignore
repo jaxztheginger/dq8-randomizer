@@ -16,5 +16,6 @@
 !/tools/worst.py
 !/tools/fight.c
 !/tools/test_extras.py
+!/tools/test_folk.py
 __pycache__/
 *.iso

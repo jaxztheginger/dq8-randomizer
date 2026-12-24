@@ -25,11 +25,11 @@ SETTINGS={
  'drops':('off','similar','shuffle','chaos'),
  'bosses':('off','similar','random'), 'boss_strength':('story','wild'),
  'prizes':('off','similar','shuffle','random'), 'alchemy':('off','similar','shuffle','random'), 'inns':(False,True),
- 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
+ 'folk':('off','people','anyone'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
 PRESETS={
- 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,skills='off',spells='off'),
- 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,skills='off',spells='off'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,skills='mixed',spells='swap')}
+ 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',skills='off',spells='off'),
+ 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',skills='off',spells='off'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',skills='mixed',spells='swap')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -250,7 +250,7 @@ def roll_alchemy(items,table,worth,rng,mode,cursed=True):
         else: to=dict(zip(old,rng.sample(pool,len(old))))
         bad=[i for i in old if to[i] in need[i]]
         if mode=='random':
-            for i in bad: to[i]=rng.choice([x for x in pool if x not in need[i] and x not in to.values()])
+            for i in bad: to[i]=rng.choice([x for x in pool if x not in need[i] and x not in to.values() and not (x in tiny and k in still)])
             bad=[]
         if not bad: break
         for i in bad:                                    # trade the few that do not fit with someone else
@@ -733,6 +733,62 @@ def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
     return bytes(q),ans
 
 ELF=0xaf000; NAMES=ELF+0x3c77b0-0x100000+0x180; SPARE=ELF+0x2d2830   # program file in the ISO; table choosing the victory text; unused comment
+# ---------------------------------------------------------------- townsfolk
+FOLK='event/villager/disposition/'; CAST=0x397094; CAST_N=316; EXE=0x100000-0x180      # who looks like what: 16-byte records in the program, each starting with the address of a file name
+PLACE=re.compile(rb'^(DISPOSITION\s+)(-?\d+)\s*,\s*(\d+)\s*,([^;\r\n]*);',re.M)
+def members(b):
+    """A Level-5 archive as {name: bytes}."""
+    out={}; q=0
+    while q+80<=len(b) and b[q]:
+        h,l,n=struct.unpack_from('<III',b,q+64); out[b[q:q+64].split(b'\0')[0].decode('latin1')]=b[q+h:q+h+l]
+        if n<=0: break
+        q+=n
+    return out
+def cast(disc):
+    """{model number: (file, size, set of the animations it knows)}"""
+    exe=disc.read(ELF,2960032); out={}
+    for k in range(CAST_N):
+        a,=struct.unpack_from('<I',exe,CAST-EXE+16*k); n=exe[a-EXE:a-EXE+40].split(b'\0')[0].decode('latin1').lower()
+        if n not in disc.idx: continue
+        o,z=disc.idx[n]; out[k]=(n,z,frozenset(re.findall(r'^\s*KEY\s+"([^"]*)"',members(disc.read(o,z)).get('info.cfg',b'').decode('cp932','replace'),re.M)))
+    return out
+STAND,WALK='立ち','歩き'
+def monster_like(n): return re.match(r'chara/(en|b\d|rg|a\d)',n) is not None
+def roll_folk(disc,rng,mode):
+    """The people in towns and houses trade looks. A look is the whole character: body, clothes and how it moves; words and places stay.
+    Everyone who looks alike in a place still does (and the people who were turned into plants stay plants), and no scene needs more memory for its people than it did."""
+    who=cast(disc); pool=[k for k,(n,z,keys) in who.items() if {STAND,WALK}<=keys and 'kage' not in n and n!='chara/baku.chr' and (mode=='anyone' or not monster_like(n))]; tiny={k for k in pool if who[k][0] in ('chara/c007a.chr','chara/sraim.chr')}; patches=[]; log=[]
+    for f in sorted(n for n in disc.idx if n.startswith(FOLK)):
+        o,z=disc.idx[f]; t=disc.read(o,z); scenes=[]; free=set(); fixed=set(); still=set()
+        for part in re.split(rb'(?=PROGRESS)',t):
+            here=set()
+            for m in PLACE.finditer(part):
+                k=int(m[3]); rest=m[4].split(b','); here.add(k)
+                if len(rest)>=8 and rest[-3].strip()==b'0': still.add(k)          # may be behind a counter
+                if len(rest)>=8 and rest[0].strip()==b'0' and rest[-2].strip()==b'""' and k in who and STAND in who[k][2]: free.add(k)
+                else: fixed.add(k)
+            if here: scenes.append(here)
+        free-=fixed
+        if not free: continue
+        size=lambda k:who[k][1] if k in who else 0; to={}
+        for _ in range(400):                             # draw looks until every scene fits
+            ks=sorted(free); to=dict(zip(ks,rng.sample([k for k in pool if k not in fixed],len(ks))))
+            if any(to[k] in tiny for k in still if k in to): continue
+            for _ in range(60):
+                over=[sc for sc in scenes if sum(size(to.get(k,k)) for k in sc)>sum(size(k) for k in sc)]
+                if not over: break
+                sc=rng.choice(over); k=max((k for k in sc if k in to),key=lambda k:size(to[k])); small=[x for x in pool if size(x)<size(to[k]) and x not in fixed and x not in to.values() and not (x in tiny and k in still)]
+                if not small: break
+                to[k]=rng.choice(small)
+            else: continue
+            if not over: break
+        else: continue                                   # nothing fits: this place keeps its people
+        new=PLACE.sub(lambda m:b'%s%s,%d,%s;'%(m[1],m[2],to.get(int(m[3]),int(m[3])),m[4]),t)
+        if len(new)>len(t): new=new.replace(b', ',b',')
+        assert len(new)<=len(t),f
+        patches.append((o,new+b'\n'*(len(t)-len(new)))); log+=[(f[len(FOLK):-4],who[a][0],who[b][0]) for a,b in sorted(to.items())]
+    return patches,log
+
 def victory_text(disc):
     """Four fights hard-code the loser's name ("Evil Jessica is defeated."); let them use the ordinary text, which names whoever was fought.
     The program file's XOR checksum is kept the same, because emulators use it to recognise the game."""
@@ -798,6 +854,8 @@ def build(disc,seed,opt=None,skip=False):
         magic,newpar,g=roll_spells(disc.table('magiclist3.bin'),newpar,disc.table('skilllist6.bin'),R('spells'),opt['spells']); put('magiclist3.bin',magic); log+=['','SPELLS (hero, level, was, now)']+[f'{WHO[c][0]:8} {L:3}  {word(a):16} -> {word(b)}' for c,L,a,b in g]
     if on('skills'):
         new,g=roll_skills(disc.table('skilllist6.bin'),R('skills'),opt['skills']); put('skilllist6.bin',new); log+=['','SKILLS (hero, tree, points, was, now)']+[f'{WHO[TREES[t][0]][0]:8} {TREES[t][1]:11} {p:3}  {word(a):24} -> {word(b)}' for t,p,a,b in g]
+    if on('folk'):
+        a,g=roll_folk(disc,R('folk'),opt['folk']); patches+=a; pl=places(disc); log+=['','TOWNSFOLK (place, was, now)']+[f"{(pl.get(p) or p)+' ('+p+')':44} {a[6:-4]:10} -> {b[6:-4]}" for p,a,b in g]
     if newpar!=par: put('p_paramlist6.bin',newpar)
     if dat!=odat: put('itemdat2.bin',dat)
     mon=omon=disc.table('btl_monster_param_10.bin'); mname=lambda i,at={}: at.setdefault(i,next(omon[o:o+32].split(b'\0')[0].decode('latin1') for o in range(80,80+128*603,128) if struct.unpack_from('<H',omon,o+122)[0]==i))

@@ -369,6 +369,7 @@ def sizes(disc):
         if len(c)>3 and c[0].isdigit() and int(c[0]): m.setdefault(int(c[0]),(int(c[1]),int(c[2])))
     return {i:(w[i],)+m[i] for i in w if i in m}
 def fit_move(a,L,first):
+    if L<9 and (178<=a<=190 or a in (379,381,382,385,386,538)): return ATTACK      # a party of two that kills one a round would never be done; the original starts at 11
     if a in FLEXIBLE or a==ATTACK or a==0: return a
     if 181<=a<=190 or a in (382,385,386,538): return CALL_SAME
     for f in FAMILIES:
@@ -515,7 +516,7 @@ def roll_drops(disc,items,p,rng,mode='shuffle',worth=None):
 # adjusted so the newcomer is about the threat its place had in the original game, against a party wearing what this seed's shops and chests offer.
 # Checked by playing out battles in bulk: tools/simfight.py.
 ARRIVE={0:1,1:1,2:1,3:6,4:9,5:9,6:11,8:11,9:13,10:13,11:14,12:17,13:17,14:19,15:19,16:20,17:21,18:21,20:23,24:27,25:27,26:27,28:29,29:31,30:31,34:36,35:36,37:36,38:36,39:38,40:38,41:38,42:42,43:42,44:17,45:34,46:33,47:33,49:33,51:33}   # shop -> area level around it (estimated from stock and prices)
-JOIN=(1,1,9,13)
+JOIN=(1,1,11,13)
 AREA={'m01':1,'d01':4,'s50':3,'m02':6,'t01':8,'m03':9,'s01':11,'x02':12,'s02':13,'d05':13,'m06':14,'c02':15,'s08':15,'d02':16,'s11':10,'d09':18,'m04':19,'s05':20,'d03':21,'s13':22,'c03':24,'d04':25,'m05':26,'m10':26,'r02':26,'x04':27,'s16':38,'s25':27,'x03':29,'c04':30,'m08':31,'t03':33,'m09':34,'d10':35,'s14':35,'d07':37,'m07':37,'x01':38,'m12':39,'t02':40,'t04':40,'c01':24,'x05':43,'s18':8,'s22':30,'s35':42,'s36':42,'s40':42,'s41':30,'s42':42,'d06':44,'d11':50,'d12':50,'m11':50,'r01':44}   # map -> area level when the story gets there (estimated)
 DIFFICULTY={0:'Off',3:'Relaxed',5:'Normal',7:'Tough',10:'Brutal'}
 THREAT=((0,.5),(3,.88),(5,1.25),(7,1.7),(10,2.6))        # setting -> threat aimed for. Because no single hit may be extreme, 1.25 plays out about like the original game
@@ -685,7 +686,7 @@ def roll_infamous(disc,p,rng,fitted=True,ans=None):
 
 # ---- bosses. The story only knows battle NUMBERS (9001..), each tied to a preset group, so flags, scenes and "is it dead" checks belong to
 # the slot. Whole fights change places; the slot keeps its strength and its drops. Group -> strength level used to choose fitting moves.
-SOLO={33:9,35:14,37:21,42:25,45:28,52:33,54:38,56:41,57:41,60:46,64:48}         # the Lord of the Dragovians (67-69) belongs to the dragon trials, which reuse him
+SOLO={33:9,35:10,37:21,42:25,45:28,52:33,54:38,56:41,57:41,60:46,64:48}         # the Lord of the Dragovians (67-69) belongs to the dragon trials, which reuse him
 MINI={(32,):5,(125,):16,(39,40,41):22,(43,):24,(58,):24,(126,):28,(59,):42,(127,):42,(63,):45}
 TEAM={36:17,38:21,44:28,46:31,53:38,55:39,61:46,62:47}    # bosses with helpers, summons, or partners
 PHASES={267:(416,454),409:(410,455),419:(420,),425:(411,),426:(413,),430:(431,432)}
@@ -814,6 +815,17 @@ def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
             for i in PHASES.get(b,()): struct.pack_into('<I',q,at[i]+44,max(1,min(60000,round(struct.unpack_from('<I',q,at[b]+44)[0]*S(i,44)/S(b,44)))))      # a boss that changes form keeps one HP pool
             for i in CREW.get(b,()):
                 o=at[i]; struct.pack_into('<I',q,o+44,max(1,min(60000,round(struct.unpack_from('<I',q,o+44)[0]*k)))); struct.pack_into('<I',q,o+56,max(1,round(struct.unpack_from('<I',q,o+56)[0]*a1/max(1,a0))))
+    bare=lambda w:(w[0],[],w[2]); w0,w1=bare(was),bare(now)            # a party that found and bought nothing, two levels behind: an early boss may not be a wall for it
+    def toll(b,ids,world,L):
+        tm=j.team(world,L-2 if len(j.team(world,L-2))==len(j.team(world,L)) else L,True); one=lambda i:sum(j.harm(struct.unpack_from('<6H',b,at[i]+98),struct.unpack_from('<I',b,at[i]+56)[0],b[at[i]+38],struct.unpack_from('<I',b,at[i]+44)[0],tm))*TURNS[b[at[i]+116]]; hit_=sum(max(one(k) for k in (i,)+PHASES.get(i,())) for i in ids)      # its worst form counts
+        return sum(struct.unpack_from('<I',b,at[i]+44)[0]/j.pace(tm,struct.unpack_from('<I',b,at[i]+60)[0]) for i in ids)*hit_     # rounds to win / rounds to lose
+    for L,A,B in bosses:
+        if L>25: continue
+        most=toll(p,A,w0,L)*(1.15 if L<=14 else 1.5)*max(1,threat)**.5; all_=[k for i in B if i not in wild for k in (i,)+PHASES.get(i,())]; B=[i for i in B if i not in wild] or list(B)
+        for _ in range(40):
+            if toll(q,B,w1,L)<=most: break
+            for i in all_ or B:
+                for o,least in ((44,1),(56,1)): v,=struct.unpack_from('<I',q,at[i]+o); struct.pack_into('<I',q,at[i]+o,max(least,round(v*.965)) if v else 0)
     ans={}
     for L in range(1,61):
         a,b=j.team(was,L),j.team(now,L); near=sorted((abs(lvl(i)-L),S(i,60)) for i in wild-METALS)[:15]; D=sum(v for _,v in near)/15

@@ -774,7 +774,7 @@ def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story',twins=None):
 # ---- the finale. The story runs both fights as one scene (map x05i09, function 1000): battle 9035, the orbs, battle 9036, the ending. It only asks whether each fight was won.
 # The shield of the first fight hangs on monster 441 and the change of form on the moves of 441-446, so whoever stands in has neither: the fight is won by winning it.
 FINALE=((65,442,430,48),(66,444,443,50))                  # group, spare record (a later form nothing else uses), whose numbers it gets, strength level
-def roll_finale(disc,p,mon,tile,rng,mode,judge=None):
+def roll_finale(disc,p,mon,tile,rng,mode,judge=None,blow=None):
     """Someone else in Rhapthorne's place, twice. They are copies: the original stays wherever it is. The game goes on calling them Rhapthorne.
     judge: even_out with everything but the monsters filled in, so that a jailcat is as dangerous as he was."""
     _,t0,at,_,_,wild,_=monster_data(disc); q=bytearray(mon); out=bytearray(tile); size=sizes(disc); H=lambda b,o:struct.unpack_from('<H',b,o)[0]
@@ -794,10 +794,24 @@ def roll_finale(disc,p,mon,tile,rng,mode,judge=None):
         mp=max(H(act,0x70+80*m) for m in struct.unpack_from('<6H',q,o+98)); struct.pack_into('<I',q,o+48,max(struct.unpack_from('<I',q,o+48)[0],mp*3))
         if judge: judge(q,at,x,r,L,(TURNS[p[c+116]],TURNS[q[o+116]]))
         struct.pack_into('<I',q,o+56,min(struct.unpack_from('<I',q,o+56)[0],round(1.3*struct.unpack_from('<I',p,c+56)[0])))      # one that only ever hits things may not flatten a hero per swing
+        if blow:                                         # its hardest blow is about his; what it loses in strength it gets back in part as HP
+            top=1.1*blow(p,x,L,0); k0,=struct.unpack_from('<I',q,o+56)
+            while blow(q,r,L,1)>top and struct.unpack_from('<I',q,o+56)[0]>.5*k0: struct.pack_into('<I',q,o+56,round(struct.unpack_from('<I',q,o+56)[0]*.97))
+            struct.pack_into('<I',q,o+44,round(struct.unpack_from('<I',q,o+44)[0]*min(1.1,(k0/struct.unpack_from('<I',q,o+56)[0])**.6)))
         i=body[row[r]+0x68:row[r]+0x6c]; body[row[r]:row[r]+128]=b0[row[v]:row[v]+128]; body[row[r]+0x68:row[r]+0x6c]=i
         struct.pack_into('<8H',out,0x6310+16*g,r,0,*(65535,0)*3); log.append((L,x,v))
     return bytes(q),bytes(out),bytes(body),log
 
+def hardest(j,b,at,ids,world,L):
+    """the hardest single hit, as a share of the HP of whoever takes it worst (a party two levels behind)"""
+    tm=j.team(world,L-2 if len(j.team(world,L-2))==len(j.team(world,L)) else L,True); out=0
+    for i in {k for i in ids for k in (i,)+PHASES.get(i,())}:
+        atk,=struct.unpack_from('<I',b,at[i]+56)
+        for m in struct.unpack_from('<6H',b,at[i]+98):
+            r=j.act[0x70+80*m:0xc0+80*m]
+            if m in (153,154): out=max(out,*(atk/x[2] for x in tm))
+            elif m and len(r)==80 and (m in FACTOR or r[15]==1 and r[14]==0): out=max(out,*(hit(atk,x[1])*FACTOR.get(m,1)/x[2] for x in tm))
+    return out
 def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
     """Evens out every roaming monster and story boss. swaps: roaming monsters, old -> new; bosses: [(strength level, old, new)]."""
     _,_,at,_,_,wild,_=monster_data(disc); q=bytearray(mon); threat=threat_of(opt['difficulty']); lvl=lambda i:p[at[i]+38]; model=getattr(swaps,'model',{}); H=lambda b,o:struct.unpack_from('<H',b,o)[0]
@@ -822,15 +836,7 @@ def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
     def toll(b,ids,world,L):
         tm=j.team(world,L-2 if len(j.team(world,L-2))==len(j.team(world,L)) else L,True); one=lambda i:sum(j.harm(struct.unpack_from('<6H',b,at[i]+98),struct.unpack_from('<I',b,at[i]+56)[0],b[at[i]+38],struct.unpack_from('<I',b,at[i]+44)[0],tm))*TURNS[b[at[i]+116]]; hit_=sum(max(one(k) for k in (i,)+PHASES.get(i,())) for i in ids)      # its worst form counts
         return sum(struct.unpack_from('<I',b,at[i]+44)[0]/j.pace(tm,struct.unpack_from('<I',b,at[i]+60)[0]) for i in ids)*hit_     # rounds to win / rounds to lose
-    def crush(b,ids,world,L):                                           # the hardest single hit, as a share of the HP of whoever takes it worst
-        tm=j.team(world,L-2 if len(j.team(world,L-2))==len(j.team(world,L)) else L,True); out=0
-        for i in {k for i in ids for k in (i,)+PHASES.get(i,())}:
-            atk,=struct.unpack_from('<I',b,at[i]+56)
-            for m in struct.unpack_from('<6H',b,at[i]+98):
-                r=j.act[0x70+80*m:0xc0+80*m]
-                if m in (153,154): out=max(out,*(atk/x[2] for x in tm))
-                elif m and len(r)==80 and (m in FACTOR or r[15]==1 and r[14]==0): out=max(out,*(hit(atk,x[1])*FACTOR.get(m,1)/x[2] for x in tm))
-        return out
+    crush=lambda b,ids,world,L: hardest(j,b,at,ids,world,L)
     for L,A,B in bosses:
         if L>25: continue
         most=toll(p,A,w0,L)*(1.15 if L<=14 else 1.5)*max(1,threat)**.5; all_=[k for i in B if i not in wild for k in (i,)+PHASES.get(i,())]; B=[i for i in B if i not in wild] or list(B)
@@ -1134,9 +1140,9 @@ def build(disc,seed,opt=None,skip=False):
             mon,spots,stats,g=roll_infamous(disc,mon,R('infamous'),opt['infamous']=='fitted',ans); o,z=disc.idx['bin_ext/mos_place_4.bin']; patches.append((o,spots)); put('btl_monster_team_ex_5.bin',stats)
             log+=['','INFAMOUS MONSTERS (place belongs to, now waiting there)']+[f"{mname(x):22} -> {mname(y)}"+{1:'  (by day)',2:'  (by night)'}.get(w,'')+('  (after the story)' if s==7 else '') for s,x,y,w in g]
     if on('finale'):
-        j=Journey(disc,items); cfg=disc.table('treasurelist4.cfg'); was=j.world(par,shelf,cfg); now=j.world(newpar,shelves or shelf,loot or cfg,magic,moved) if opt['difficulty'] and scaled else was
+        at=monster_data(disc)[2]; j=Journey(disc,items); cfg=disc.table('treasurelist4.cfg'); was=j.world(par,shelf,cfg); now=j.world(newpar,shelves or shelf,loot or cfg,magic,moved) if opt['difficulty'] and scaled else was
         fair=lambda q,at,x,y,L,turns: even_out(j,omon,q,at,was,now,x,y,L,threat_of(opt['difficulty'])**.6 if opt['difficulty'] and scaled else 1,True,turns)
-        m2,tile,body,g=roll_finale(disc,omon,cast,tile,R('finale'),opt['finale'],fair); a={r for _,r,_,_ in FINALE}; q=bytearray(mon)
+        m2,tile,body,g=roll_finale(disc,omon,cast,tile,R('finale'),opt['finale'],fair,lambda b,i,L,new: hardest(j,b,at,[i],now if new else was,L)); a={r for _,r,_,_ in FINALE}; q=bytearray(mon)
         for o in range(80,80+128*603,128):
             if struct.unpack_from('<H',omon,o+122)[0] in a: q[o:o+128]=m2[o:o+128]
         mon=bytes(q); put('btl_monster_id_6.bin',body); log+=['','THE FINALE (they still call themselves Rhapthorne)']+[f'{L:3} {w} final fight: {mname(v)}' for (L,x,v),w in zip(g,('first','second'))]

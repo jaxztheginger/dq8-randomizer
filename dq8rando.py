@@ -565,7 +565,7 @@ class Journey:
             g=lambda k:grown(s.grow,c,k,l); magic=0
             for sl,mv in spells.get(c,()):
                 r=s.act[0x70+80*mv:0xc0+80*mv]
-                if sl<=l and r[15]==1 and 0<r[14]<18: lo,hi,_,w0,w1=struct.unpack_from('<5H',s.act,56112+18*r[14]); magic=max(magic,(lo+(hi-lo)*max(0,min(1,(g(5)-w0)/(w1-w0))))*(.85 if r[2]==1 else 1.3))
+                if sl<=l and r[15]==1 and 0<r[14]<18: lo,hi,_,w0,w1=struct.unpack_from('<5H',s.act,56112+18*r[14]); magic=max(magic,(lo+(hi-lo)*max(0,min(1,(g(5)-w0)/(w1-w0))))*(.85 if r[2]==1 else 1.3)*min(1,g(1)/max(1,r[0])/6))      # a fight lasts six rounds or more: MP for fewer casts counts for less
             buff=1.2 if boss and l>=14 else 1
             out.append((g(2)+best[0],(g(4)+sum(best[1:]))*buff,g(0),(1 if l<11 else 1.2 if l<18 else 1.5 if l<26 else 1.9)*(1.3 if buff>1 else 1),magic))
         s.seen[key]=out; return out

@@ -36,7 +36,7 @@ PAGES=[('Heroes',[
        ('Bosses',[
           C('bosses','Bosses',('off','Original'),('similar','Trade places with bosses from nearby in the story'),('random','Trade places with any boss')),
           C('boss_strength','Boss strength',('story','Fits the point in the story'),('wild','A bit stronger or weaker by chance')),
-          C('finale','The final battle',('off','Original'),('bosses','Other bosses, as strong as the final boss'),('anyone','Anyone at all, as strong as the final boss')),
+          C('finale','The final battle',('off','Original'),('bosses','Another story boss, as strong as the final boss'),('anyone','Anyone at all, as strong as the final boss')),
           C('twins','Some bosses bring a twin (each is half as strong)'),
           C('arena','New rival teams in the monster arena')]),
        ('World',[

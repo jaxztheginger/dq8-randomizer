@@ -782,9 +782,12 @@ def roll_finale(disc,p,mon,tile,rng,mode,judge=None):
     lead=[g if isinstance(g,int) else g[0] for g in (*SOLO,*MINI)]; stars={H(t0,0x6310+16*g) for g in lead}|{i for v in MAINS.values() for i in v}
     never=set(range(194,218))|set(STORY_CALLS)|set(HIRED.values())|RUNAWAY|{178,179,180}        # changes of form, calls for help, running away: a copy does something else instead
     statues={435,436,437,438}; extra={v for w in PHASES.values() for v in w}
-    pool=sorted(i for i in (stars-statues-extra if mode=='bosses' else (stars|wild)-extra-METALS-AREA_MONSTERS-{122,210,211}) if p[at[i]+34]!=6 and i in size and i in row and size[i][0]<=60 and size[i][1]<=1460); log=[]
+    pool=sorted(i for i in (stars-statues-extra if mode=='bosses' else (stars|wild)-extra-METALS-AREA_MONSTERS-{122,210,211}) if p[at[i]+34]!=6 and i in size and i in row and size[i][0]<=60 and size[i][1]<=1460 and i!=430); log=[]
+    if mode=='bosses': look=lambda i:b0[row[i]+0x20:row[i]+0x40].split(b'\0')[0]; common={look(i) for i in wild if i in row}; pool=[i for i in pool if look(i) not in common and look(i)[:2]!=b'en' and i!=217]      # somebody worthy: no big hammerhood, no treasure chest
+    title=lambda i:mon[at[i]:at[i]+32].split(b'\0')[0]; pick=rng.sample(pool,2)
+    while mode=='bosses' and title(pick[0])==title(pick[1]): pick=rng.sample(pool,2)
     act=disc.table('btl_action_def_18.bin')
-    for (g,r,x,L),v in zip(FINALE,rng.sample(pool,2)):
+    for (g,r,x,L),v in zip(FINALE,pick):
         o,a,c=at[r],at[v],at[x]; q[o:o+128]=mon[a:a+128]; struct.pack_into('<H',q,o+122,r); q[o+38]=p[c+38]; q[o+44:o+72]=p[c+44:c+72]; q[o+72:o+79]=bytes((0,0,0,0,7,7,0)); q[o+79:o+87]=p[c+79:c+87]; q[o+116]=p[c+116]; q[o+118]=p[c+118]
         mv=list(struct.unpack_from('<6H',q,o+98)); spare=[m for i in PHASES.get(v,()) for m in struct.unpack_from('<6H',mon,at[i]+98) if m not in never and m not in mv]
         struct.pack_into('<6H',q,o+98,*[(spare.pop(0) if spare else ATTACK) if m in never else m for m in mv])

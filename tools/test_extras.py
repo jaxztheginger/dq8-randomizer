@@ -74,7 +74,7 @@ for s in range(S0,S0+N*20):
 print('monster moves and arena pass, new moves per seed',told//(N*20))
 for s in range(S0,S0+N):                                # colours: only palette bytes, never the see-through value, heroes alike in all their files
     for m in SETTINGS['colours'][1:]:
-        pa,g=roll_colours(d,random.Random(s),m); assert len(g)>150 and len({o for o,_ in pa})==len(pa); names=dict(g); assert ('c001' in names)==(m=='all'); iv=sorted((o,o+len(b)) for o,b in pa); assert all(a[1]<=b[0] for a,b in zip(iv,iv[1:]))
+        pa,g=roll_colours(d,random.Random(s),m); assert len(g)>150 and len({o for o,_ in pa})==len(pa); names=dict(g); assert all(re.match(r'(en|b)\d',n) or n in BEASTS for n in names); iv=sorted((o,o+len(b)) for o,b in pa); assert all(a[1]<=b[0] for a,b in zip(iv,iv[1:]))
         for o,b in pa[::7]: a=d.read(o,len(b)); assert a[3::4]==b[3::4] and len(b)%64==0
 print('colours pass')
 kinds=set(); pairs2=0; BG=list(SOLO)+[x for k in MINI for x in k]

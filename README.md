@@ -101,7 +101,7 @@ If you are low on space, look for leftover `.iso` files of about 4.2 GB in those
 
 | Part | What happens |
 |---|---|
-| Starting gear | Weapons, armor, shields, and helmets for all four characters. Cursed gear and a resale limit are optional. |
+| Starting gear | Weapons, armor, shields, and helmets for all four characters. A resale limit is optional, and so is cursed gear, which only Utter Chaos switches on. |
 | Loot | Chests, pots, and field items. Keys, orbs, and story items stay put. |
 | Shops | What is for sale. Each shelf keeps its original price. Healing items and other basics can stay in stock. |
 | Prizes | Casino prizes and mini medal rewards. |
@@ -113,17 +113,17 @@ If you are low on space, look for leftover `.iso` files of about 4.2 GB in those
 | Monster moves | Monsters learn each other's spells, breaths, dances, and special moves, as far as their bodies can act them out. |
 | Drops | What wild monsters drop. |
 | Bosses | Bosses trade places and are scaled to that point in the story. Key items still drop. Optionally, some bring a twin, each about half as strong. |
-| The final battle | Someone else fights both rounds of the finale, with the final boss's strength. Could be another boss, could be a slime. The game still introduces them as Rhapthorne, and there is no shield: don't pray to the sceptre, just hit them. |
+| The final battle | Someone else fights both rounds of the finale, with the final boss's strength. In Peak Randomization it is another boss, in Utter Chaos it can be anyone, even a slime. The game still introduces them as Rhapthorne, and there is no shield: don't pray to the sceptre, just hit them. |
 | Monster arena | The rival teams get new members. Each rank stays as hard as it was. |
 | Townsfolk | What people look like: other people, or anyone at all, monsters included. They keep their words and their shops. |
 | Doors | What is behind the doors of houses, shops, inns, and wells. The people inside come along with the room, so an inn is still an inn, and every door leads back to where you came from. |
 | Giants and dwarves | How big people and monsters are drawn. |
-| Colours | Monsters, people, or everyone get new colours. |
+| Colours | Monsters get new colours. Off in every style, because recoloured monsters lose HD textures. |
 | Music | Songs trade places. |
 
-Townsfolk, doors, sizes, colours, and music are only switched on in Utter Chaos, along with the inns, skills, spells, and monster moves. If you play with an HD texture pack, recoloured monsters and people show their original, less sharp textures.
+Townsfolk, doors, sizes, and music are only switched on in Utter Chaos, along with the inns, skills, spells, and monster moves. The new colours have to be switched on by hand. If you play with an HD texture pack, recoloured monsters show their original, less sharp textures.
 
-Some fights always stay as they were, because changing them could break the game: the tutorial, one cutscene fight, the final battles, the dragon trials, and a few special monster teams. Rooms that the story needs stay behind their own doors, and so do churches, castles, towers, and dungeons.
+Some fights always stay as they were, because changing them could break the game: the tutorial, one cutscene fight, the dragon trials, and a few special monster teams. Rooms that the story needs stay behind their own doors, and so do churches, castles, towers, and dungeons.
 
 ### Difficulty
 

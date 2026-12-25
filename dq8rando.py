@@ -25,11 +25,11 @@ SETTINGS={
  'drops':('off','similar','shuffle','chaos'),
  'bosses':('off','similar','random'), 'boss_strength':('story','wild'), 'finale':('off','bosses','anyone'),
  'prizes':('off','similar','shuffle','random'), 'alchemy':('off','similar','shuffle','random'), 'inns':(False,True),
- 'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'sizes':('off','monsters','people','both'), 'tricks':(False,True), 'arena':(False,True), 'twins':(False,True), 'colours':('off','monsters','people','all'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
+ 'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'sizes':('off','monsters','people','both'), 'tricks':(False,True), 'arena':(False,True), 'twins':(False,True), 'colours':('off','monsters'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
 PRESETS={
  'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',finale='off',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=False,twins=False,colours='off',skills='off',spells='off'),
- 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',finale='off',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=True,twins=False,colours='off',skills='off',spells='off'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',finale='anyone',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,sizes='both',tricks=True,arena=True,twins=True,colours='monsters',skills='mixed',spells='swap')}
+ 'peak':dict(gear='random',gear_cursed=False,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=False,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',finale='bosses',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=True,twins=False,colours='off',skills='off',spells='off'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',finale='anyone',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,sizes='both',tricks=True,arena=True,twins=True,colours='off',skills='mixed',spells='swap')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -950,12 +950,12 @@ def turn_colours(b,angle):
         for j,(p,q,r) in enumerate(m): out[o+j]=max(0,min(255,round(p*x+q*y+r*z)))
     return bytes(out)
 def roll_colours(disc,rng,mode):
-    """Everybody in new colours: one turn of the colour circle for each model, the same in all files of a hero."""
-    folk={n for n,*_ in cast(disc).values() if not n.startswith('chara/c')}; out=[]; log=[]; base=rng.random(); done={}
+    """Monsters in new colours: one turn of the colour circle for each model. People and heroes stay as they are: recoloured models lose HD texture packs."""
+    out=[]; log=[]; base=rng.random(); done={}
     for n in sorted(n for n in disc.idx if n.startswith('chara/') and n.endswith(('.chr','.pak'))):
-        name=n[6:-4]; beast=re.match(r'(en|b)\d',name) is not None or name in BEASTS; hero=re.match(r'c\d+',name)
-        if not (beast and mode in ('monsters','all') or n in folk and not beast and mode in ('people','all') or hero and mode=='all'): continue
-        key=hero[0] if hero else name; turn=random.Random(f'{base}:{key}').uniform(50,310); o,z=disc.idx[n]; b=disc.read(o,z); spots=palettes(b)
+        name=n[6:-4]; beast=re.match(r'(en|b)\d',name) is not None or name in BEASTS;
+        if not beast: continue
+        key=name; turn=random.Random(f'{base}:{key}').uniform(50,310); o,z=disc.idx[n]; b=disc.read(o,z); spots=palettes(b)
         for a,l in spots: out.append((o+a,turn_colours(b[a:a+l],math.radians(turn))))
         if spots and key not in done: done[key]=1; log.append((key,turn))
     return out,log

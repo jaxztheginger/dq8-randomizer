@@ -43,7 +43,7 @@ PAGES=[('Heroes',[
           C('folk','Townsfolk',('off','Original'),('people','Look like other people'),('anyone','Look like anyone, even monsters')),
           C('doors','Doors of houses and shops',('off','Original'),('similar','Lead to a similar place somewhere else'),('random','Lead anywhere')),
           C('sizes','Giants and dwarves',('off','Off'),('monsters','Monsters'),('people','People'),('both','Everyone but the heroes')),
-          C('colours','New colours',('off','Off'),('monsters','Monsters'),('people','People'),('all','Everyone, heroes too')),
+          C('colours','New colours',('off','Off'),('monsters','Monsters (they lose HD textures)')),
           C('music','Songs trade places')])]
 NEEDS={'gear_cursed':'gear','gear_fill':'gear','gear_resale':'gear','shops_cursed':'shops','strength':'monsters','metals':'monsters','danger':'monsters','mimics':'monsters','shop_basics':'shops','boss_strength':'bosses','twins':'bosses'}
 NOTES={'World':'People keep their words and their shops. Places the story needs never move, and every door leads back to where you came from.','Loot':'Keys, orbs, and story items always stay where they belong.','Shops and prizes':'Shop prices never change: they belong to the shelf, not the item.',

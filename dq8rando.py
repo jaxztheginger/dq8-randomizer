@@ -819,9 +819,22 @@ def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
     def toll(b,ids,world,L):
         tm=j.team(world,L-2 if len(j.team(world,L-2))==len(j.team(world,L)) else L,True); one=lambda i:sum(j.harm(struct.unpack_from('<6H',b,at[i]+98),struct.unpack_from('<I',b,at[i]+56)[0],b[at[i]+38],struct.unpack_from('<I',b,at[i]+44)[0],tm))*TURNS[b[at[i]+116]]; hit_=sum(max(one(k) for k in (i,)+PHASES.get(i,())) for i in ids)      # its worst form counts
         return sum(struct.unpack_from('<I',b,at[i]+44)[0]/j.pace(tm,struct.unpack_from('<I',b,at[i]+60)[0]) for i in ids)*hit_     # rounds to win / rounds to lose
+    def crush(b,ids,world,L):                                           # the hardest single hit, as a share of the HP of whoever takes it worst
+        tm=j.team(world,L-2 if len(j.team(world,L-2))==len(j.team(world,L)) else L,True); out=0
+        for i in {k for i in ids for k in (i,)+PHASES.get(i,())}:
+            atk,=struct.unpack_from('<I',b,at[i]+56)
+            for m in struct.unpack_from('<6H',b,at[i]+98):
+                r=j.act[0x70+80*m:0xc0+80*m]
+                if m in (153,154): out=max(out,*(atk/x[2] for x in tm))
+                elif m and len(r)==80 and (m in FACTOR or r[15]==1 and r[14]==0): out=max(out,*(hit(atk,x[1])*FACTOR.get(m,1)/x[2] for x in tm))
+        return out
     for L,A,B in bosses:
         if L>25: continue
         most=toll(p,A,w0,L)*(1.15 if L<=14 else 1.5)*max(1,threat)**.5; all_=[k for i in B if i not in wild for k in (i,)+PHASES.get(i,())]; B=[i for i in B if i not in wild] or list(B)
+        cap=min(1,max(.9,crush(p,A,w0,L))*max(1,threat)**.25)                   # nobody in good health may drop from one blow, unless the original did that too
+        for _ in range(60):
+            if crush(q,B,w1,L)<=cap: break
+            for i in all_ or B: v,=struct.unpack_from('<I',q,at[i]+56); struct.pack_into('<I',q,at[i]+56,max(1,round(v*.965)))
         for _ in range(40):
             if toll(q,B,w1,L)<=most: break
             for i in all_ or B:

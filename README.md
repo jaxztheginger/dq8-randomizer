@@ -8,7 +8,25 @@ Makes a randomized copy of **Dragon Quest VIII: Journey of the Cursed King** for
 
 ## What it looks like
 
-All from one game (Peak Randomization, seed 20261222):
+### Utter Chaos: who are these people?
+
+| | |
+|---|---|
+| ![The Pope behind the bar of the monster arena, with a pigeon on the floor](packaging/images/shot-pope.jpg) | ![A huge winged dragon standing in the street of Argonia](packaging/images/shot-dragon.jpg) |
+| **The Pope tends bar** at the monster arena. The pigeon on the right is one of Morrie's girls, and yes, she still talks. | **An ordinary citizen of Argonia**, out for a walk. |
+| ![A big horned sheep standing guard at a door](packaging/images/shot-sheep.jpg) | ![A big green blob in a town square](packaging/images/shot-blob.jpg) |
+| **The night guard** at the manor in Alexandria is a sheep. | **A local**, minding its own business. |
+
+### The final battle, with a surprise guest
+
+| | |
+|---|---|
+| ![Captain Crow fighting the party on the back of the great bird](packaging/images/shot-crow.jpg) | ![Empyrea fighting the party on the back of the great bird](packaging/images/shot-empyrea.jpg) |
+| **Captain Crow** came all this way for the finale... | ...and here it is **Empyrea**. The game insists that this is Rhapthorne. |
+
+### Everything else
+
+All from one game (Peak Randomization, seed 20261222, made with an early version, so the same seed gives something else today):
 
 | | |
 |---|---|
@@ -19,7 +37,7 @@ All from one game (Peak Randomization, seed 20261222):
 | ![A sea dragon attacking Yangus](packaging/images/shot-boss1.jpg) | ![Marcello facing a level 1 party](packaging/images/shot-boss2.jpg) |
 | **Random bosses.** A sea dragon takes the hammerhood's early boss fight... | ...and Marcello stands in for Geyzer. |
 
-The monster and boss pictures were set up with a test tool that jumps straight to a fight, so the background and party level are not what you would see in a normal playthrough. The sharper graphics come from [PCSX2](https://pcsx2.net) upscaling and a fan-made HD texture pack by HuffleScuf and 1vierock, which are not part of the randomizer.
+The monster, boss, and final battle pictures were set up with test tools that jump straight to a fight, so the background and party level are not what you would see in a normal playthrough. The sharper graphics come from [PCSX2](https://pcsx2.net) upscaling and a fan-made HD texture pack by HuffleScuf and 1vierock, which are not part of the randomizer.
 
 ## Install
 
@@ -142,7 +160,8 @@ The program copies your `.iso` and changes only the game's data tables in the co
 This is an early version. Every randomized story fight has been started and won in testing, but nobody has played a randomized game from start to finish yet.
 
 - Scenes before a boss fight still show the original boss.
-- Not checked in play yet: sea battles, metal slimes and mimics in the wild, and picking up randomized loot.
+- Sea battles, the monster arena, and the final battle were tried in a number of games, but not with every possible monster.
+- Difficulty is mostly based on simulated battles. If a fight feels unfair or far too easy, please say so.
 - Games have been tested in PCSX2, not on a real PlayStation 2.
 - The Windows version was tested through a compatibility layer on Linux, not yet on a Windows PC.
 

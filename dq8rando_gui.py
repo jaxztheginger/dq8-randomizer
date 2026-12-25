@@ -162,8 +162,9 @@ def upgrade(o):
     """Options saved by an older version: a style stays that style, and what is new stays Original in custom settings."""
     if any(k not in R.SETTINGS or v not in R.SETTINGS[k] for k,v in o.items()): return dict(R.PRESETS['peak'])
     if set(o)==set(R.SETTINGS): return o
-    for p in R.PRESETS.values():
-        if all(p[k]==v or k=='difficulty' for k,v in o.items()): return dict(p)
+    for n,p in R.PRESETS.items():
+        old={**p,'gear_cursed':True,'shops_cursed':True} if n=='peak' else p         # up to 1.2 Peak came with cursed gear
+        if any(all(x[k]==v or k=='difficulty' for k,v in o.items()) for x in (p,old)): return dict(p)
     return {**{k:'off' if 'off' in c else c[0] for k,c in R.SETTINGS.items()},**o}
 class Cancelled(Exception): pass
 

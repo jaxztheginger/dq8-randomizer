@@ -47,7 +47,7 @@ PAGES=[('Heroes',[
           C('music','Songs trade places')])]
 NEEDS={'gear_cursed':'gear','gear_fill':'gear','gear_resale':'gear','shops_cursed':'shops','strength':'monsters','metals':'monsters','danger':'monsters','mimics':'monsters','shop_basics':'shops','boss_strength':'bosses','twins':'bosses'}
 NOTES={'World':'People keep their words and their shops. Places the story needs never move, and every door leads back to where you came from.','Loot':'Keys, orbs, and story items always stay where they belong.','Shops and prizes':'Shop prices never change: they belong to the shelf, not the item.',
-       'Bosses':'Key items still drop, and the story goes on as normal. The tutorial fight never changes, and the ending stays the ending.'}
+       'Bosses':'Key items still drop, and the story goes on as normal. The tutorial fight never changes, and the ending stays the ending. With somebody else in the final battle, forget about praying to the sceptre: just hit them.'}
 
 def clean_env():
     """Other programs must not pick up the libraries bundled with this one."""

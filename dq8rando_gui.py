@@ -5,25 +5,28 @@ import tkinter as tk, tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 import dq8rando as R
 
-NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.3'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
+NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.4'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
 BASE=os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__)); GAMES='Randomized Games'; SPOILERS='Spoiler Lists'; PARTS='randomizer_files'
 FILES=getattr(sys,'_MEIPASS',os.path.join(BASE,'packaging'))
 BG,PANEL,LINE,FG,DIM,GOLD,INK,BAD,GOOD='#101a33','#1a2747','#3a4a78','#f2f4fb','#aab5d3','#f5c542','#1c1600','#ff9d8a','#8fe0a0'
 
 CARDS=[('balance','Full Balance','Everything is swapped for something of similar worth. Close to the normal difficulty.'),
        ('peak','Peak Randomization','Anything can be anywhere, with enemies scaled to where you meet them. Fun and challenging.'),
-       ('chaos','Utter Chaos','Full send. New loot, wild monsters, a strange new cast, and doors that lead who knows where. The story can still be finished.')]
+       ('chaos','Utter Chaos','Full send. New loot, wild monsters, a strange new cast, and doors that lead who knows where. The story can still be finished.'),
+       ('luck','Good Luck','No gear, no scaling, no mercy. Every road, key, price, and hero is up to the dice. It can be finished. Nobody said by you.')]
 C=lambda key,label,*choices:(key,label,choices)
 PAGES=[('Heroes',[
-          C('gear','Starting gear',('off','Original'),('balanced','Random, about as strong as the original'),('random','Fully random')),
+          C('gear','Starting gear',('off','Original'),('balanced','Random, about as strong as the original'),('random','Fully random'),('none','None at all')),
           C('gear_cursed','Cursed gear can appear'),C('gear_fill','Also fill empty equipment slots'),C('gear_resale','Limit resale price, so lucky gear is not free money'),
           C('skills','Skill trees',('off','Original'),('order','Same skills in a new order'),('mixed','Any skill in any of the hero\'s trees')),
-          C('spells','Spells from leveling up',('off','Original'),('levels','Learned at different levels'),('swap','Hero, Jessica and Angelo trade spells'))]),
-       ('Loot',[C('loot','Chests, pots, and field items',('off','Original'),('similar','Trade places with something of similar worth'),('shuffle','Trade places with anything'),('chaos','Brand new items from the whole game'))]),
+          C('spells','Spells from leveling up',('off','Original'),('levels','Learned at different levels'),('swap','Hero, Jessica and Angelo trade spells')),
+          C('party','Heroes trade weapon types, the skills that go with them, and what armor they can wear'),C('growth','Heroes trade how their stats grow')]),
+       ('Loot',[C('loot','Chests, pots, and field items',('off','Original'),('similar','Trade places with something of similar worth'),('shuffle','Trade places with anything'),('chaos','Brand new items from the whole game')),
+          C('keys','Key items hide in treasure chests')]),
        ('Shops and prizes',[C('shops','What shops sell',('off','Original'),('similar','Similar items for the price'),('random','Any gear or item'),('chaos','Anything, gear and items mixed')),C('shops_cursed','Cursed gear can appear'),C('shop_basics','Healing and Holy Water always stay on sale where they normally are'),
           C('prizes','Casino and mini medal prizes',('off','Original'),('similar','Something of similar worth'),('shuffle','Prizes trade places'),('random','Anything from the whole game')),
           C('alchemy','Alchemy pot results',('off','Original'),('similar','Something of similar worth'),('shuffle','Results trade places'),('random','Anything from the whole game')),
-          C('inns','Random inn prices')]),
+          C('prices','Random shop prices'),C('inns','Random inn prices')]),
        ('Enemies and drops',[
           C('monsters','Monsters',('off','Original'),('similar','Trade places with monsters of similar level'),('random','Trade places with any monster')),
           C('strength','Monster strength',('area','Fits the area'),('wild','Swings from half to double the area\'s level'),('original','No scaling (you may get stuck!)')),
@@ -32,10 +35,10 @@ PAGES=[('Heroes',[
           C('infamous','Infamous monsters',('off','Original'),('asis','Trade places, at their own strength'),('fitted','Trade places, strength fits the new place')),
           C('tricks','Monsters learn each other\'s spells and moves'),
           C('metals','Metal slimes trade places too'),C('mimics','Mimics trade places too'),
-          C('danger','Danger monsters (rare)')]),
+          C('danger','Danger monsters (rare)'),C('rewards','Random experience and gold')]),
        ('Bosses',[
           C('bosses','Bosses',('off','Original'),('similar','Trade places with bosses from nearby in the story'),('random','Trade places with any boss')),
-          C('boss_strength','Boss strength',('story','Fits the point in the story'),('wild','A bit stronger or weaker by chance')),
+          C('boss_strength','Boss strength',('story','Fits the point in the story'),('wild','A bit stronger or weaker by chance'),('original','No scaling (you may get stuck!)')),
           C('finale','The final battle',('off','Original'),('bosses','Another story boss, as strong as the final boss'),('anyone','Anyone at all, as strong as the final boss')),
           C('twins','Some bosses bring a twin (each is half as strong)'),
           C('arena','New rival teams in the monster arena')]),
@@ -44,9 +47,9 @@ PAGES=[('Heroes',[
           C('doors','Doors of houses and shops',('off','Original'),('similar','Lead to a similar place somewhere else'),('random','Lead anywhere')),
           C('sizes','Giants and dwarves',('off','Off'),('monsters','Monsters'),('people','People'),('both','Everyone but the heroes')),
           C('colours','New colours',('off','Off'),('monsters','Monsters (they lose HD textures)')),
-          C('music','Songs trade places')])]
+          C('music','Songs trade places'),C('zones','Roads, gates, and dungeon entrances lead anywhere')])]
 NEEDS={'gear_cursed':'gear','gear_fill':'gear','gear_resale':'gear','shops_cursed':'shops','strength':'monsters','metals':'monsters','danger':'monsters','mimics':'monsters','shop_basics':'shops','boss_strength':'bosses','twins':'bosses'}
-NOTES={'World':'People keep their words and their shops. Places the story needs never move, and every door leads back to where you came from.','Loot':'Keys, orbs, and story items always stay where they belong.','Shops and prizes':'Shop prices never change: they belong to the shelf, not the item.',
+NOTES={'World':'People keep their words and their shops. Rooms the story needs never move, and every way leads back to where you came from. With mixed roads, you may have to cross a dungeon to reach a town. The spoiler list has a map of it.','Loot':'Orbs and most story items always stay where they belong. Hidden keys are always in reach before you need them, but people still talk as if they had handed you the original.','Shops and prizes':'Prices belong to the shelf, not the item. Random prices run from pocket change to a fortune, so an inn can cost more than a sword.',
        'Bosses':'Key items still drop, and the story goes on as normal. The tutorial fight never changes, and the ending stays the ending. With somebody else in the final battle, forget about praying to the sceptre: just hit them.'}
 
 def clean_env():
@@ -152,7 +155,8 @@ class Tip:
         if s.due: s.app.after_cancel(s.due); s.due=None
         if s.box: s.box.destroy(); s.box=None
 HARD_TIP=('How strongly monsters and bosses answer the gear and shops this seed gives you. A lucky start means tougher monsters, a poor one means weaker monsters.\n\n'
-          '0 ignores your gear: a lucky start makes the early game very easy. On Normal, early fights cost about as much HP as in the original game, and good gear still makes you stronger later.')
+          '0 ignores your gear: a lucky start makes the early game very easy. On Normal, early fights cost about as much HP as in the original game, and good gear still makes you stronger later.\n\n'
+          'The start can feel a little off, depending on your gear: regular monsters may seem too easy, with the odd critical hit that really hurts. It catches up as you play, and bosses and infamous monsters are the real challenge.')
 DANGER_TIP=('In some areas after the first one, a monster keeps its own, much higher strength and rewards. It always comes alone, in about 1 of 30 fights where it lives. Run, or try your luck!\n\n'
           'Needs "Trade places with any monster" and a monster strength other than "No scaling". The spoiler list shows who and at what level.')
 SKIP_TIP=('Skips the long opening cutscene. After you name your Hero, the game goes straight to the tutorial clearing with you in control.\n\n'
@@ -289,7 +293,7 @@ class Window(Base):
         s.links.pack_forget(); t=s.v_seed.get().strip()
         if not (t.isascii() and t.isdigit() and len(t)<19): s.say('The seed must be a whole number, up to 18 digits.',BAD); return
         skip=s.v_skip.get()
-        if not skip and all(s.opt[k] in ('off',False) for k in ('gear','loot','shops','monsters','infamous','drops','bosses','finale','prizes','alchemy','inns','folk','doors','music','sizes','tricks','arena','colours','skills','spells')): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
+        if not skip and all(s.opt[k] in ('off',False) for k in ('gear','loot','shops','monsters','infamous','drops','bosses','finale','prizes','alchemy','inns','folk','doors','music','sizes','tricks','arena','colours','skills','spells')+R.NEW): s.say('Everything is set to Original, so there is nothing to randomize.',BAD); return
         name=R.game_name(int(t),s.opt,skip); out=os.path.join(s.out,name+'.iso'); n=2
         if os.path.exists(out) and R.preset_of(s.opt)!='custom': s.say('You already have this exact game. Press "New seed" to make a different one.',BAD); return
         while os.path.exists(out): out=os.path.join(s.out,f'{name} ({n}).iso'); n+=1

@@ -62,6 +62,7 @@ Each randomized game takes about 4.5 GB, so pick a drive with room.
    - **Full Balance**: everything is swapped for something of similar worth.
    - **Peak Randomization**: anything can be anywhere, with enemies scaled to where you meet them.
    - **Utter Chaos**: brand new loot, shops that sell anything, wild monster strength, and a world that makes no sense: doors lead to other towns, dragons stand in for villagers, and the music is all over the place.
+   - **Good Luck**: Utter Chaos with the brakes cut. No gear, no scaling, and roads that lead anywhere. [Read this first](#good-luck).
 3. Fine-tune it in the tabs, if you like. Everything can be switched off on its own. Tick **Skip the opening cutscene** to [start in the clearing](#skipping-the-opening-cutscene).
 4. Click **Randomize!**
 5. Open the new `.iso` in [PCSX2](https://pcsx2.net) like any other PS2 game, and start a **New Game** to get your new starting gear.
@@ -69,6 +70,23 @@ Each randomized game takes about 4.5 GB, so pick a drive with room.
 Games are saved in `Randomized Games` in the install folder, unless you choose another place. They add up quickly, so see [Deleting old randomized games](#deleting-old-randomized-games). A list of everything that moved is saved in `Spoiler Lists`.
 
 To play the same game as a friend, use the same seed, the same settings, and the same version of the randomizer.
+
+## Good Luck
+
+The challenge style. Everything from Utter Chaos, plus:
+
+- **No starting gear.** Everyone shows up with empty hands.
+- **No scaling.** Monsters and bosses are as strong as they were born, wherever they turn up. Run away. A lot.
+- **Every way leads somewhere else.** Town gates, cave mouths, and roads between regions are shuffled. You may have to cross a dungeon to reach the next town, come out in a town whose story has not started yet, and then walk all the way back. Every way works in both directions.
+- **Key items are hidden in treasure chests** all over the world: the Templar's Ring, the Venus' Tear, the Magic Mirror, the Stone Sword, and the Magic Key. The characters don't know that, and still talk as if they had just handed you the original.
+- **Heroes trade weapon types.** Each hero can use three kinds of weapons, and has the skill trees for exactly those three. What armor, shields, and helmets they can wear is random too.
+- **Heroes trade how their stats grow.** Yangus may turn out to be the wise one.
+- **Random prices** for shops and inns, and nothing is guaranteed to be on sale. Not even healing.
+- **Random experience and gold**, from a quarter to four times the usual.
+
+What keeps it possible to finish: every key can be reached before you need it, and every place the story sends you to can be reached with what you have by then. Two mercies make sure that it can start: about half of the monster kinds around the first town are weak enough to beat, and the first two bosses are never stronger than Dhoulmagus. After that, you are on your own. The final battle is still about as hard as the original one.
+
+Stuck? The spoiler list shows where every road leads and where the keys are.
 
 ## Skipping the opening cutscene
 
@@ -96,7 +114,7 @@ Only in these two folders, and not in any folders inside them:
 
 A file is only deleted if **both** of these are true:
 
-1. **It still has the name the randomizer gave it**, such as `Dragon Quest VIII - Peak Randomization 123456.iso`. The style can be Full Balance, Peak Randomization, Utter Chaos, or Custom, followed by the seed.
+1. **It still has the name the randomizer gave it**, such as `Dragon Quest VIII - Peak Randomization 123456.iso`. The style can be Full Balance, Peak Randomization, Utter Chaos, Good Luck, or Custom, followed by the seed.
 2. **Its contents are a changed copy of Dragon Quest VIII.** The program checks inside the file, not just the name.
 
 Your original game, your other games, and all other files are left alone.
@@ -119,27 +137,31 @@ If you are low on space, look for leftover `.iso` files of about 4.2 GB in those
 
 | Part | What happens |
 |---|---|
-| Starting gear | Weapons, armor, shields, and helmets for all four characters. A resale limit is optional, and so is cursed gear, which only Utter Chaos switches on. |
-| Loot | Chests, pots, and field items. Keys, orbs, and story items stay put. |
-| Shops | What is for sale. Each shelf keeps its original price. Healing items and other basics can stay in stock. |
+| Starting gear | Weapons, armor, shields, and helmets for all four characters. A resale limit is optional, and so is cursed gear, which only Utter Chaos and Good Luck switch on. Good Luck takes all of it away instead. |
+| Loot | Chests, pots, and field items. Orbs and story items stay put. Five key items can be hidden in chests, always within reach before you need them. |
+| Shops | What is for sale. Each shelf keeps its original price, or gets a random one. Healing items and other basics can stay in stock. |
 | Prizes | Casino prizes and mini medal rewards. |
 | Alchemy | What comes out of the alchemy pot. |
 | Inns | What a night costs. |
 | Skills and spells | Which skill trees hold which abilities, and who learns which spell at which level. |
+| Weapon types | Which three kinds of weapons each hero can use, with the skill trees to match, and what armor they can wear. |
+| Growth | Heroes trade how their stats grow. |
 | Monsters | Which monsters live where, scaled to the area. Metal slimes, mimics, and rare "danger monsters" are optional. |
 | Infamous monsters | The named monsters you see walking around on the map trade places. |
 | Monster moves | Monsters learn each other's spells, breaths, dances, and special moves, as far as their bodies can act them out. |
 | Drops | What wild monsters drop. |
+| Experience and gold | What each kind of monster gives you. |
 | Bosses | Bosses trade places and are scaled to that point in the story. Key items still drop. Optionally, some bring a twin, each about half as strong. |
-| The final battle | Someone else fights both rounds of the finale, with the final boss's strength. In Peak Randomization it is another boss, in Utter Chaos it can be anyone, even a slime. The game still introduces them as Rhapthorne, and there is no shield: don't pray to the sceptre, just hit them. |
+| The final battle | Someone else fights both rounds of the finale, with the final boss's strength. In Peak Randomization it is another boss, in Utter Chaos and Good Luck it can be anyone, even a slime. The game still introduces them as Rhapthorne, and there is no shield: don't pray to the sceptre, just hit them. |
 | Monster arena | The rival teams get new members. Each rank stays as hard as it was. |
 | Townsfolk | What people look like: other people, or anyone at all, monsters included. They keep their words and their shops. |
 | Doors | What is behind the doors of houses, shops, inns, and wells. The people inside come along with the room, so an inn is still an inn, and every door leads back to where you came from. |
+| Roads | Where town gates, dungeon entrances, and roads between regions lead. |
 | Giants and dwarves | How big people and monsters are drawn. |
 | Colours | Monsters get new colours. Off in every style, because recoloured monsters lose HD textures. |
 | Music | Songs trade places. |
 
-Townsfolk, doors, sizes, and music are only switched on in Utter Chaos, along with the inns, skills, spells, and monster moves. The new colours have to be switched on by hand. If you play with an HD texture pack, recoloured monsters show their original, less sharp textures.
+Townsfolk, doors, sizes, and music are only switched on in Utter Chaos and Good Luck, along with the inns, skills, spells, and monster moves. Roads, key items, weapon types, growth, shop prices, and random experience are only switched on in Good Luck. The new colours have to be switched on by hand. If you play with an HD texture pack, recoloured monsters show their original, less sharp textures.
 
 Some fights always stay as they were, because changing them could break the game: the tutorial, one cutscene fight, the dragon trials, and a few special monster teams. Rooms that the story needs stay behind their own doors, and so do churches, castles, towers, and dungeons.
 
@@ -149,7 +171,9 @@ Random gear can make you far too strong or far too weak for the monsters you mee
 
 - **5** (Full Balance and Peak Randomization) aims to feel like the original game. It was tuned by simulating a very large number of battles with both.
 - **6** (Utter Chaos) is a bit harder. Higher numbers get mean, and lower ones are relaxed.
-- **0** switches the adjustment off, so you get whatever the dice give you.
+- **0** (Good Luck) switches the adjustment off, so you get whatever the dice give you.
+
+**The start can feel a little off.** Depending on the gear you roll, regular monsters may seem too easy at first, with the odd critical hit that really hurts. That is normal, and it catches up as you play. Bosses and infamous monsters are where the real challenge is, so don't let the easy fights fool you.
 
 ## How it works
 
@@ -159,6 +183,7 @@ The program copies your `.iso` and changes only the game's data tables in the co
 
 This is an early version. Every randomized story fight has been started and won in testing, but nobody has played a randomized game from start to finish yet.
 
+- Good Luck is brand new. Its roads and keys are checked by a program for every game it makes, but nobody has played it to the end.
 - Scenes before a boss fight still show the original boss.
 - Sea battles, the monster arena, and the final battle were tried in a number of games, but not with every possible monster.
 - Difficulty is mostly based on simulated battles. If a fight feels unfair or far too easy, please say so.

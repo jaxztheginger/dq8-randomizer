@@ -17,6 +17,19 @@ DIFFICULTY
 Monsters and bosses are adjusted to the gear your seed gives you. 5 aims to
 feel like the original game, higher is harder, and 0 switches it off.
 
+The start can feel a little off, depending on the gear you roll: regular
+monsters may seem too easy, with the odd critical hit that really hurts. That
+is normal, and it catches up as you play. Bosses and infamous monsters are the
+real challenge.
+
+GOOD LUCK
+The challenge style: no starting gear, no scaling, random prices, heroes with
+each other's weapons and skills, key items hidden in treasure chests, and
+roads, gates, and dungeon entrances that lead anywhere. It can always be
+finished, but you may have to cross a dungeon to reach the next town. People
+still talk as if they had handed you the original key item. If you are stuck,
+the spoiler list shows where every road leads and where the keys are.
+
 SKIPPING THE OPENING CUTSCENE
 Tick "Skip the opening cutscene" and a new game goes straight to the tutorial
 clearing. The screen may stay black for several seconds while it loads, which

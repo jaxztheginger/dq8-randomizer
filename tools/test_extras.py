@@ -85,3 +85,13 @@ for s in range(S0,S0+N*10):                             # twins: only bosses tha
         x,y=(struct.unpack_from('<8H',z[k],0x6310+16*g) for z in (a,b)); assert x[:2]==y[:2] and y[4:]==x[4:]
         if y[2]!=65535: assert y[2]==y[0] and y[1]==y[3]==0 and y[0] not in PHASES and y[0] not in CREW and y[0] not in (308,291,339) and not mm[at[y[0]]+78]; kinds.add(y[0]); pairs2+=1
 assert pairs2; print('twins pass',len(kinds),'kinds of twin bosses')
+
+# the finale: only the two spare records, their bodies and the two groups change; nobody who changes form, calls for help or runs; strength like the original's
+for s in range(S0,S0+N):
+    for m in SETTINGS['finale'][1:]:
+        pa,g=build(d,str(s),dict(off,finale=m)); q=dict(pa); W=lambda n:d.where(n)[0][0]; t,b,i=q[W('tiledata_10.bin')],q[W('btl_monster_param_10.bin')],q[W('btl_monster_id_6.bin')]; O=[d.table(n) for n in ('tiledata_10.bin','btl_monster_param_10.bin','btl_monster_id_6.bin')]; at=monster_data(d)[2]
+        assert len(q)==len([x for n in ('tiledata_10.bin','btl_monster_param_10.bin','btl_monster_id_6.bin') for x in d.where(n)]); assert t[:0x6310+16*65]==O[0][:0x6310+16*65] and t[0x6310+16*67:]==O[0][0x6310+16*67:len(t)]
+        assert {k for k in at if b[at[k]:at[k]+128]!=O[1][at[k]:at[k]+128]}=={442,444} and len(i)==len(O[2]) and sum(i[k:k+128]!=O[2][k:k+128] for k in range(0x40,len(i)-127,128))==2
+        for r,x in ((442,430),(444,443)):
+            S=lambda B,k:struct.unpack_from('<7I',B,at[k]+44); mv=struct.unpack_from('<6H',b,at[r]+98); assert struct.unpack_from('<H',b,at[r]+122)[0]==r and not set(mv)&(set(range(194,218))|RUNAWAY|set(STORY_CALLS)) and .5<=S(b,r)[0]/S(O[1],x)[0]<=2 and S(b,r)[4]<1000 and S(b,r)[3]<=1.3*S(O[1],x)[3]+1,(s,m,S(b,r))
+print('finale pass')

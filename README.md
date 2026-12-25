@@ -113,6 +113,7 @@ If you are low on space, look for leftover `.iso` files of about 4.2 GB in those
 | Monster moves | Monsters learn each other's spells, breaths, dances, and special moves, as far as their bodies can act them out. |
 | Drops | What wild monsters drop. |
 | Bosses | Bosses trade places and are scaled to that point in the story. Key items still drop. Optionally, some bring a twin, each about half as strong. |
+| The final battle | Someone else fights both rounds of the finale, with the final boss's strength. Could be another boss, could be a slime. The game still introduces them as Rhapthorne. |
 | Monster arena | The rival teams get new members. Each rank stays as hard as it was. |
 | Townsfolk | What people look like: other people, or anyone at all, monsters included. They keep their words and their shops. |
 | Doors | What is behind the doors of houses, shops, inns, and wells. The people inside come along with the room, so an inn is still an inn, and every door leads back to where you came from. |

@@ -23,13 +23,13 @@ SETTINGS={
  'shops':('off','similar','random','chaos'), 'shops_cursed':(False,True), 'shop_basics':(True,False),
  'monsters':('off','similar','random'), 'strength':('area','wild','original'), 'difficulty':tuple(range(11)), 'danger':(False,True), 'metals':(False,True), 'mimics':(False,True), 'infamous':('off','asis','fitted'),
  'drops':('off','similar','shuffle','chaos'),
- 'bosses':('off','similar','random'), 'boss_strength':('story','wild'),
+ 'bosses':('off','similar','random'), 'boss_strength':('story','wild'), 'finale':('off','bosses','anyone'),
  'prizes':('off','similar','shuffle','random'), 'alchemy':('off','similar','shuffle','random'), 'inns':(False,True),
  'folk':('off','people','anyone'), 'doors':('off','similar','random'), 'music':(False,True), 'sizes':('off','monsters','people','both'), 'tricks':(False,True), 'arena':(False,True), 'twins':(False,True), 'colours':('off','monsters','people','all'), 'skills':('off','order','mixed'), 'spells':('off','levels','swap')}
 PRESETS={
- 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=False,twins=False,colours='off',skills='off',spells='off'),
- 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=True,twins=False,colours='off',skills='off',spells='off'),
- 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,sizes='both',tricks=True,arena=True,twins=True,colours='monsters',skills='mixed',spells='swap')}
+ 'balance':dict(gear='balanced',gear_cursed=False,gear_fill=False,gear_resale=True,loot='similar',shops='similar',shops_cursed=False,shop_basics=True,monsters='similar',strength='area',difficulty=5,danger=False,metals=False,mimics=False,infamous='asis',drops='similar',bosses='similar',boss_strength='story',finale='off',prizes='similar',alchemy='similar',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=False,twins=False,colours='off',skills='off',spells='off'),
+ 'peak':dict(gear='random',gear_cursed=True,gear_fill=False,gear_resale=True,loot='shuffle',shops='random',shops_cursed=True,shop_basics=True,monsters='random',strength='area',difficulty=5,danger=False,metals=True,mimics=True,infamous='asis',drops='shuffle',bosses='random',boss_strength='story',finale='off',prizes='random',alchemy='shuffle',inns=False,folk='off',doors='off',music=False,sizes='off',tricks=False,arena=True,twins=False,colours='off',skills='off',spells='off'),
+ 'chaos':dict(gear='random',gear_cursed=True,gear_fill=True,gear_resale=False,loot='chaos',shops='chaos',shops_cursed=True,shop_basics=True,monsters='random',strength='wild',difficulty=6,danger=False,metals=True,mimics=True,infamous='asis',drops='chaos',bosses='random',boss_strength='wild',finale='anyone',prizes='random',alchemy='random',inns=True,folk='anyone',doors='random',music=True,sizes='both',tricks=True,arena=True,twins=True,colours='monsters',skills='mixed',spells='swap')}
 TITLES={'balance':'Full Balance','peak':'Peak Randomization','chaos':'Utter Chaos','custom':'Custom'}
 def preset_of(opt): return next((k for k,v in PRESETS.items() if v==opt),'custom')
 CURSED={'Double-edged Sword','Demon Whip','Zombie Mail','Ruinous Shield',"Thanatos' Shield","Hades' Helm",'Skull Helm','Skull Ring',"Devil's Tail"}
@@ -770,6 +770,30 @@ def roll_bosses(disc,p,tile,to,rng,mode='random',strength='story',twins=None):
         o+=16+32*cnt
     return bytes(q),bytes(out),bytes(act),bytes(spot),sorted(log)
 
+# ---- the finale. The story runs both fights as one scene (map x05i09, function 1000): battle 9035, the orbs, battle 9036, the ending. It only asks whether each fight was won.
+# The shield of the first fight hangs on monster 441 and the change of form on the moves of 441-446, so whoever stands in has neither: the fight is won by winning it.
+FINALE=((65,442,430,48),(66,444,443,50))                  # group, spare record (a later form nothing else uses), whose numbers it gets, strength level
+def roll_finale(disc,p,mon,tile,rng,mode,judge=None):
+    """Someone else in Rhapthorne's place, twice. They are copies: the original stays wherever it is. The game goes on calling them Rhapthorne.
+    judge: even_out with everything but the monsters filled in, so that a jailcat is as dangerous as he was."""
+    _,t0,at,_,_,wild,_=monster_data(disc); q=bytearray(mon); out=bytearray(tile); size=sizes(disc); H=lambda b,o:struct.unpack_from('<H',b,o)[0]
+    b0=disc.table('btl_monster_id_6.bin'); body=bytearray(b0); row={H(b0,k+0x68):k for k in range(0x40,len(b0)-127,128)}
+    lead=[g if isinstance(g,int) else g[0] for g in (*SOLO,*MINI)]; stars={H(t0,0x6310+16*g) for g in lead}|{i for v in MAINS.values() for i in v}
+    never=set(range(194,218))|set(STORY_CALLS)|set(HIRED.values())|RUNAWAY|{178,179,180}        # changes of form, calls for help, running away: a copy does something else instead
+    statues={435,436,437,438}; extra={v for w in PHASES.values() for v in w}
+    pool=sorted(i for i in (stars-statues-extra if mode=='bosses' else (stars|wild)-extra-METALS-AREA_MONSTERS-{122,210,211}) if p[at[i]+34]!=6 and i in size and i in row and size[i][0]<=60 and size[i][1]<=1460); log=[]
+    act=disc.table('btl_action_def_18.bin')
+    for (g,r,x,L),v in zip(FINALE,rng.sample(pool,2)):
+        o,a,c=at[r],at[v],at[x]; q[o:o+128]=mon[a:a+128]; struct.pack_into('<H',q,o+122,r); q[o+38]=p[c+38]; q[o+44:o+72]=p[c+44:c+72]; q[o+72:o+79]=bytes((0,0,0,0,7,7,0)); q[o+79:o+87]=p[c+79:c+87]; q[o+116]=p[c+116]; q[o+118]=p[c+118]
+        mv=list(struct.unpack_from('<6H',q,o+98)); spare=[m for i in PHASES.get(v,()) for m in struct.unpack_from('<6H',mon,at[i]+98) if m not in never and m not in mv]
+        struct.pack_into('<6H',q,o+98,*[(spare.pop(0) if spare else ATTACK) if m in never else m for m in mv])
+        mp=max(H(act,0x70+80*m) for m in struct.unpack_from('<6H',q,o+98)); struct.pack_into('<I',q,o+48,max(struct.unpack_from('<I',q,o+48)[0],mp*3))
+        if judge: judge(q,at,x,r,L,(TURNS[p[c+116]],TURNS[q[o+116]]))
+        struct.pack_into('<I',q,o+56,min(struct.unpack_from('<I',q,o+56)[0],round(1.3*struct.unpack_from('<I',p,c+56)[0])))      # one that only ever hits things may not flatten a hero per swing
+        i=body[row[r]+0x68:row[r]+0x6c]; body[row[r]:row[r]+128]=b0[row[v]:row[v]+128]; body[row[r]+0x68:row[r]+0x6c]=i
+        struct.pack_into('<8H',out,0x6310+16*g,r,0,*(65535,0)*3); log.append((L,x,v))
+    return bytes(q),bytes(out),bytes(body),log
+
 def answer(j,disc,p,mon,tile0,tile,was,now,swaps,bosses,opt,rng):
     """Evens out every roaming monster and story boss. swaps: roaming monsters, old -> new; bosses: [(strength level, old, new)]."""
     _,_,at,_,_,wild,_=monster_data(disc); q=bytearray(mon); threat=threat_of(opt['difficulty']); lvl=lambda i:p[at[i]+38]; model=getattr(swaps,'model',{}); H=lambda b,o:struct.unpack_from('<H',b,o)[0]
@@ -1066,7 +1090,7 @@ def build(disc,seed,opt=None,skip=False):
         mon,tile,g=roll_arena(disc,mon,tile,R('arena')); log+=['','MONSTER ARENA (rival teams from the first fight to the last: was, now)']+[f"{' + '.join(map(mname,a)):60} -> {' + '.join(map(mname,b))}" for a,b in g]
     if opt['tricks']:
         words=dict(words or action_names(disc)); words.update({ATTACK:'attack',153:'mighty blow',262:'Psyche Up'}); mon,g=roll_tricks(disc,mon,tile,R('tricks')); log+=['','MONSTER MOVES (area level, monster, was, now)']+[f"{L:3} {mname(i):22} "+', '.join(f'{word(a)} -> {word(b)}' for a,b in v) for L,i,v in g]
-    scaled=not on('monsters') or opt['strength']!='original'
+    scaled=not on('monsters') or opt['strength']!='original'; cast=mon
     loot=None
     if on('loot'): loot,lootlog=roll_loot(disc.table('treasurelist4.cfg'),R('loot'),opt['loot'],items,worth)
     if opt['difficulty'] and scaled or on('infamous') or opt['danger']:
@@ -1081,6 +1105,13 @@ def build(disc,seed,opt=None,skip=False):
         if on('infamous'):
             mon,spots,stats,g=roll_infamous(disc,mon,R('infamous'),opt['infamous']=='fitted',ans); o,z=disc.idx['bin_ext/mos_place_4.bin']; patches.append((o,spots)); put('btl_monster_team_ex_5.bin',stats)
             log+=['','INFAMOUS MONSTERS (place belongs to, now waiting there)']+[f"{mname(x):22} -> {mname(y)}"+{1:'  (by day)',2:'  (by night)'}.get(w,'')+('  (after the story)' if s==7 else '') for s,x,y,w in g]
+    if on('finale'):
+        j=Journey(disc,items); cfg=disc.table('treasurelist4.cfg'); was=j.world(par,shelf,cfg); now=j.world(newpar,shelves or shelf,loot or cfg,magic,moved) if opt['difficulty'] and scaled else was
+        fair=lambda q,at,x,y,L,turns: even_out(j,omon,q,at,was,now,x,y,L,threat_of(opt['difficulty'])**.6 if opt['difficulty'] and scaled else 1,True,turns)
+        m2,tile,body,g=roll_finale(disc,omon,cast,tile,R('finale'),opt['finale'],fair); a={r for _,r,_,_ in FINALE}; q=bytearray(mon)
+        for o in range(80,80+128*603,128):
+            if struct.unpack_from('<H',omon,o+122)[0] in a: q[o:o+128]=m2[o:o+128]
+        mon=bytes(q); put('btl_monster_id_6.bin',body); log+=['','THE FINALE (they still call themselves Rhapthorne)']+[f'{L:3} {w} final fight: {mname(v)}' for (L,x,v),w in zip(g,('first','second'))]
     if tile!=otile: put('tiledata_10.bin',tile)
     if mon!=omon: put('btl_monster_param_10.bin',mon)
     if on('loot'):

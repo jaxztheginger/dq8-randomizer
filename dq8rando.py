@@ -243,7 +243,7 @@ RECIPES=184; TOKEN=20                       # gold per casino token
 def recipes(table): return [struct.unpack_from('<4H',table,0x24+40*k) for k in range(RECIPES)]     # (result, up to three ingredients)
 def roll_alchemy(items,table,worth,rng,mode,cursed=True):
     """What comes out of the pot. The ingredients of every recipe stay, and recipes with the same result keep sharing one."""
-    new=bytearray(table); R=recipes(table); old=sorted({r[0] for r in R}); need={i:{x for r in R if r[0]==i for x in r[1:]} for i in old}; pool=for_sale(items,cursed)
+    new=bytearray(table); R=recipes(table); old=sorted({r[0] for r in R}-NOT_SOLD); need={i:{x for r in R if r[0]==i for x in r[1:]} for i in old}; pool=for_sale(items,cursed)
     for _ in range(500):                                 # nothing may be made out of itself
         if mode=='shuffle': z=old[:]; rng.shuffle(z); to=dict(zip(old,z))
         elif mode=='similar': to=neighbours(old,worth,rng,8)
@@ -257,6 +257,7 @@ def roll_alchemy(items,table,worth,rng,mode,cursed=True):
             j=rng.choice([j for j in (old if mode=='shuffle' else sorted(old,key=lambda j:abs(worth(to[j])-worth(to[i])))[:25]) if j!=i]); to[i],to[j]=to[j],to[i]
         if not any(to[i] in need[i] for i in old): break
     else: sys.exit('no fitting recipes found')
+    to.update({r[0]:r[0] for r in R if r[0] in NOT_SOLD})        # the Thief's Key can always be made the way the game tells it
     for k,r in enumerate(R): struct.pack_into('<H',new,0x24+40*k,to[r[0]])
     return bytes(new),[(r[0],[x for x in r[1:] if x],to[r[0]]) for r in R]
 def cap_resale(itemdat,cost):

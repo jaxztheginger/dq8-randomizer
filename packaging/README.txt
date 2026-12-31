@@ -26,7 +26,9 @@ GOOD LUCK
 The challenge style: no starting gear, no scaling, random prices, heroes with
 each other's weapons and skills, key items hidden in treasure chests, and
 roads, gates, and dungeon entrances that lead anywhere. It can always be
-finished, but you may have to cross a dungeon to reach the next town. People
+finished, but you may have to cross a dungeon to reach the next town. The two
+outdoor shops in Farebury always sell a weapon for your Hero and one for
+Yangus, at whatever price the dice say. People
 still talk as if they had handed you the original key item. If you are stuck,
 the spoiler list shows where every road leads and where the keys are.
 

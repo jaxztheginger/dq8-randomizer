@@ -5,7 +5,7 @@ import tkinter as tk, tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox
 import dq8rando as R
 
-NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.4'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
+NAME='DQ8 Randomizer'; TITLE='Dragon Quest VIII Randomizer'; VERSION='1.5'; WIN=os.name=='nt'; FROZEN=getattr(sys,'frozen',False)
 BASE=os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__)); GAMES='Randomized Games'; SPOILERS='Spoiler Lists'; PARTS='randomizer_files'
 FILES=getattr(sys,'_MEIPASS',os.path.join(BASE,'packaging'))
 BG,PANEL,LINE,FG,DIM,GOLD,INK,BAD,GOOD='#101a33','#1a2747','#3a4a78','#f2f4fb','#aab5d3','#f5c542','#1c1600','#ff9d8a','#8fe0a0'

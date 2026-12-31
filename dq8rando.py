@@ -171,6 +171,15 @@ def roll_loot(cfg,rng,mode='shuffle',items=None,worth=None):
     out+=cfg[pos:]; assert len(out)==len(cfg)
     return bytes(out),[(r[1],r[3],r[4],got[i]) for i,r in enumerate(rows)]
 
+def spread_empty(cfg,rng):
+    """Pots, barrels, cupboards and bags that are empty in the original trade places with full ones: as many stay empty as before, only not the same ones. Chests and things on the ground never turn up empty."""
+    pots=[m for m in ROW.finditer(cfg) if b'-tbox-' not in m[2] and not m[2].startswith(b'f01')]; void=lambda m:int(m[3])<=0 and int(m[4])<=0
+    bare=[m for m in pots if void(m)]; full=[m for m in pots if not void(m) and not(int(m[3])==0 and int(m[4]) in FIXED|{IRON_NAIL})]
+    pick=set(m[2] for m in rng.sample(bare+full,len(bare))); gets=[m for m in bare if m[2] not in pick]; gives=[m for m in full if m[2] in pick]; rng.shuffle(gives); assert len(gets)==len(gives)
+    swap={}
+    for a,b in zip(gets,gives): swap[a[2]]=(b[3],b[4]); swap[b[2]]=(a[3],a[4])
+    return ROW.sub(lambda m:m[1]+b'%s,%s'%swap.get(m[2],(m[3],m[4]))+m[5]+b';',cfg)
+
 # ---------------------------------------------------------------- key items
 KEYS={342:((3,2),'map/m06/m06.stb',(0x47824,)),344:((5,4),'d03-tbox-1',()),351:((10,14),'map/c03/c03i13.stb',(0x4808c,0x4850c)),353:((12,3),'map/m08/m08i13.stb',(0x4659c,)),294:((14,0),'c01i02-tbox-2',())}
       # item: (the step of the story that asks for it, where it is, instructions of the script that hand it over)
@@ -231,19 +240,20 @@ def price_code():
 HERB,KNIFE=261,30
 NOT_SOLD={291,293,294,295,296,301,302,358,382,383,384}|set(range(284,291))|{342,361,363}   # + Templar and Argon rings
 HEALING={261:10,264:8,276:7,270:5,269:4,268:4,271:3,265:2,272:2}      # restores HP -> how often; the strongest are rare finds
+OUTDOORS=(0,2)                              # Farebury's item stall and armour stall stand in the open
 HOLY=278                                    # the only repellent a shop can sell
-def roll_shops(items,table,itemdat,rng,mode='random',cursed=True,basics=True,dice=None):
+def roll_shops(items,table,itemdat,rng,mode='random',cursed=True,basics=True,dice=None,arm=None):
     """Gear slots get random gear, item slots get random items. Price stays with the slot, unless there are dice for that too: then it is anything from 5 to 20000 gold."""
     n=struct.unpack_from('<I',itemdat)[0]; at={struct.unpack_from('<H',itemdat,0x40+48*k)[0]:0x40+48*k for k in range(n)}
     price=lambda i:struct.unpack_from('<I',itemdat,at[i]+4)[0]
     gear=sorted(i for i,x in items.items() if 1<=x['cat']<=5 and i not in NOT_SOLD); goods=sorted(i for i,x in items.items() if x['cat']==6 and i not in NOT_SOLD)
     if not cursed: gear=[i for i in gear if items[i]['name'] not in CURSED]
-    new=bytearray(table); dat=bytearray(itemdat); log=[]; low={}; done={}; paid={}
+    new=bytearray(table); dat=bytearray(itemdat); log=[]; low={}; done={}; stocks={}; paid={}
     def options(i,taken):
         x=[x for x in (gear+goods if mode=='chaos' else gear if items[i]['cat']<=5 else goods) if x not in taken]
         return sorted(x,key=lambda j:(abs(math.log(max(1,price(j))/price(i))),j))[:12] if mode=='similar' else x
     for k in range(52):
-        o=0x30+32*k; stock=[i for i in struct.unpack_from('<6H',table,o+12) if i]; pct=struct.unpack_from('<h',table,o+4)[0]
+        o=0x30+32*k; stock=[i for i in struct.unpack_from('<6H',table,o+12) if i]
         if any(table[o+6:o+12]) or any(table[o+24:o+32]): sys.exit('shop table is not laid out as expected')
         if mode=='off': picks=stock
         elif k==40 and table[o+2:o+32]==table[o-30:o]: picks=done[39]     # same shop, before and after an event
@@ -254,7 +264,14 @@ def roll_shops(items,table,itemdat,rng,mode='random',cursed=True,basics=True,dic
                 if basics and i==HERB and k:             # this shelf always sells something that heals
                     ok=[h for h in HEALING if h not in picks+stock or h==HERB]; picks.append(rng.choices(ok,[HEALING[h] for h in ok])[0])
                 else: picks.append(i if pin else rng.choice([x for x in options(i,picks+stock) if not basics or x not in HEALING or HERB not in stock]))
-        done[k]=picks
+        done[k]=picks; stocks[k]=stock
+    if arm:                                              # nobody starts with a weapon: the two stalls outdoors in Farebury (the weapon shop's door may lead elsewhere) sell one for each hero who begins the journey
+        fits=lambda i,bit:items[i]['cat']==1 and items[i]['who']&bit; spots=[(k,s) for k in OUTDOORS for s,i in enumerate(stocks[k]) if (k,i)!=(0,HERB)]
+        for bit in (1,2):
+            if any(fits(i,bit) for k in OUTDOORS for i in done[k]): continue
+            k,s=arm.choice([(k,s) for k,s in spots if not any(fits(done[k][s],b) for b in (1,2))]); done[k][s]=arm.choice([i for i in gear if fits(i,bit) and i not in done[k]])
+    for k in range(52):
+        o=0x30+32*k; stock=stocks[k]; picks=done[k]; pct=struct.unpack_from('<h',table,o+4)[0]
         for s,(i,p) in enumerate(zip(stock,picks)):
             cost=price(i)*pct//100
             if dice: cost=paid.setdefault((39 if k==40 and picks==done.get(39) else k,s),round(10**dice.uniform(.7,4.3)))
@@ -439,6 +456,59 @@ def teach_party(deal,skill,param,magic,param0):
             assert len(new)<=size,(c,size,new); lst[:]=new+[0]*(size-len(new))+([65535]*7 if size==9 else [])
         struct.pack_into('<72H',param,o,*bat,*abil,*field)
     return bytes(skill),bytes(param),{CLASSES:five,GRIPS:grips},code
+MENUS=(('meswin/system_l_1.mes',0),('meswin/system_s_1.mes',0),('title/title_1.mes',0),('menu/cmd4_1.pac',0x1dfc0))      # where the encoded menu texts are; the number is where they start in the file
+def menu_code(s): return b''.join(struct.pack('<H',0xff02 if c==' ' else ord(c)-(0x25 if c.islower() else 0x22)) for c in s)
+def label_party(disc,deal):
+    """The menus name the skills by hero and place, not by class: the level-up screen would go on showing everybody's old weapons. Returns patches [(position, bytes)].
+    A text file: u16 number of texts, u16 0, per text (u16 number, u16 length of the text before it in letters), then the texts, two bytes a letter."""
+    own=[[t for t in TREES if TREES[t][0]==c] for c in range(4)]; out=[]
+    for f,at in MENUS:
+        o,z=disc.idx[f]; b=disc.read(o,z)[at:]; n,=struct.unpack_from('<H',b); E=[struct.unpack_from('<2H',b,4+4*k) for k in range(n)]; pos=[4+4*n]
+        for _,l in E[1:]: pos.append(pos[-1]+2*l)
+        top=pos[-1]; pos.append(top); text={i:b[pos[k]:pos[k+1]] for k,(i,_) in enumerate(E[:-1])}; new=dict(text)
+        for c in range(4):
+            for s,t in enumerate(deal[c]):
+                a,q=300+10*c+s,TREES[t][0]; old=own[q].index(t)
+                if f.startswith('meswin'): new[a]=text[300+10*q+old]
+                if 1160+5*c+s in text: new[1160+5*c+s]=text[1160+5*q+old]                    # what the skill is good for
+            for first in (180,1120,5410,40100):                                               # lists of all five
+                x=text.get(first+c)
+                if x is None: continue
+                done=b''
+                for s in range(3):
+                    w=menu_code(TREES[own[c][s]][1]); i=next(i for i in range(0,len(x),2) if x.startswith(w,i)); done+=x[:i]+menu_code(TREES[deal[c][s]][1]); x=x[i+len(w):]
+                new[first+c]=done+x
+        table=b''.join(struct.pack('<2H',i,l if not k else len(new[E[k-1][0]])//2) for k,(i,l) in enumerate(E)); body=b''.join(new[i] for i,_ in E[:-1])
+        assert len(body)==top-pos[0],f; out.append((o+at+4,table+body))
+    return out
+SAYS='bin_ext/actextmsg_text_2_1.txt'; CALLED=('<Cap><hero>','Yangus','Jessica','Angelo')
+def say_skills(disc,skill,words,deal=None):
+    """What a fight's end says about skills is written out per hero, place and step (38000+500*hero+100*place+10*step, and one more for what is learned). Written again to fit the table."""
+    o,z=disc.idx[SAYS]; b=disc.read(o,z).rstrip(b'\0'); own=[[t for t in TREES if TREES[t][0]==c] for c in range(4)]; line=re.compile(rb'(ACT_EXT_MES_TEXT\s+(\d+),")((?:[^"\\]|\\.)*)"'); old={int(m[2]):m[3].decode('cp932') for m in line.finditer(b)}
+    at=lambda c,s,step:38000+500*c+100*s+10*step
+    def move(text,a,c):                                   # the words of hero a, said of hero c
+        if a==c: return text
+        text=text.replace(CALLED[a],CALLED[c]).replace('<hero>',CALLED[c])
+        for he,she in (('he','she'),('He','She'),('his','her'),('His','Her')): text=re.sub(rf'\b{he if c==2 else she}\b',she if c==2 else he,text) if (a==2)!=(c==2) else text
+        return text
+    rows=lambda t:[struct.unpack_from('<HBBH',t,0x10+8*k) for k in range(struct.unpack_from('<I',t)[0])]
+    was=rows(disc.table('skilllist6.bin')); says={}       # reward: [(tree, who, text)]
+    for t,step,p,a in was:
+        c=TREES[t][0]; x=old.get(at(c,own[c].index(t),step)+1)
+        if p<=100 and x: says.setdefault(a,[]).append((t,c,x))
+    new={}; five=[list(deal[c])+own[c][3:] if deal else own[c] for c in range(4)]
+    for (t,step,p,a0),(_,_,_,a) in zip(was,rows(skill)):
+        c=next(q for q in range(4) if t in five[q]); s=five[c].index(t); q=TREES[t][0]; i=at(c,s,step); j=at(q,own[q].index(t),step)
+        if j in old: new[i]=move(old[j],q,c)
+        if p>100: continue
+        if i+1 not in old: continue                       # the last step of the swords: the program picks 38098 or 38099 instead
+        if a in says and not (a!=a0 and 'improves' in says[a][0][2]): _,q,x=min(says[a],key=lambda v:(v[0]!=t,v[1]!=c)); new[i+1]=move(x,q,c)
+        else: new[i+1]=f'{CALLED[c]} learns {words.get(a) or "a new skill"}!'
+    if deal:                                              # two moves are taught by the program itself, to whoever holds a sword
+        for i,w in ((38098,'Gigaslash'),(38099,'Gigagash'),(38498,'Gigaslash')): new[i]=w+' is learned!'
+    b=line.sub(lambda m:m[1]+new[int(m[2])].encode('cp932')+b'"' if int(m[2]) in new else m[0],b); over=len(b)-z+1
+    if over>0: b=b.replace(b'";\n',b'";',over)           # line breaks between the texts are only for people
+    assert len(b)<z,(len(b),z); return [(o,b.ljust(z,b'\0'))]
 def arm_models(disc,dat):
     """The model of a thing in somebody's hand is called 'item/c%d...', with the holder's number, and only its usual holders have one. Where a new holder has none, everybody borrows an existing one."""
     o,z=disc.idx['bin_ext/itemstr1_1.lst']; t=disc.read(o,z); mask={struct.unpack_from('<H',dat,0x40+48*k)[0]:dat[0x4c+48*k] for k in range(struct.unpack_from('<I',dat)[0])}; swap={}
@@ -456,11 +526,17 @@ def arm_models(disc,dat):
         lines.append(l)
     new=b'\n'.join(lines); assert len(new)==len(t); return [(o,new)] if new!=t else [],swap
 def roll_growth(param,rng):
-    """What a hero gains with every level - HP, MP, strength and so on - is dealt out anew: each kind of gain keeps its 99 steps but goes to another hero."""
+    """What a hero gains with every level - HP, MP, strength and so on - is dealt out anew: each kind of gain keeps its 99 steps but goes to another hero.
+    Jessica and Angelo join late and gain no skill points before level 10 and 13. So skill points keep the start of the hero who gets them, and only the pace after that is somebody else's."""
     new=bytearray(param); log=[]
     for k,n in enumerate(('HP','MP','strength','agility','resilience','wisdom','skill points')):
         to=list(range(4)); rng.shuffle(to)
         for c,f in enumerate(to): new[0x20+704*c+99*k:0x20+704*c+99*k+99]=param[0x20+704*f+99*k:0x20+704*f+99*k+99]
+        if n=='skill points':
+            row=lambda c:param[0x20+704*c+99*k:0x20+704*c+99*k+99]; first=lambda v:next(i for i,x in enumerate(v) if x)
+            for c,f in enumerate(to):
+                v=row(f); a,b=first(v),first(row(c)); add=lambda t:sum(v[:a+int(t)])+(t-int(t))*(v[a+int(t)] if a+int(t)<99 else 0); at=[round(add(i*(99-a)/(99-b))) for i in range(100-b)]
+                new[0x20+704*c+99*k:0x20+704*c+99*k+99]=bytes(b)+bytes(y-x for x,y in zip(at,at[1:]))
         log.append((n,to))
     return bytes(new),log
 class Swaps(dict): model={}                 # old monster -> new one; model: whose numbers a place uses instead of its own
@@ -1335,7 +1411,7 @@ def build(disc,seed,opt=None,skip=False):
     if on('shops') or opt['prices']:
         old=disc.read(SHOP_BIN+PRICE_FN-OVL,PRICE_LEN)
         if not old.startswith(OLD_FN): sys.exit('shop code is not what was expected')
-        tab,dat,g=roll_shops(items,disc.table('shoplist1.bin'),dat,R('shops'),opt['shops'],opt['shops_cursed'],opt['shop_basics'],R('prices') if opt['prices'] else None)
+        tab,dat,g=roll_shops(items,disc.table('shoplist1.bin'),dat,R('shops'),opt['shops'],opt['shops_cursed'],opt['shop_basics'],R('prices') if opt['prices'] else None,R('stalls') if opt['gear']=='none' and on('shops') else None)
         put('shoplist1.bin',tab); patches.append((SHOP_BIN+PRICE_FN-OVL,price_code()))
         shelves=[(k,b,c) for k,_,b,c in g]
         shoplog=['','SHOPS (number, was, now, price)']+[f"{k:3} {items[a]['name']:22} -> {items[b]['name']:24} {c}g" for k,a,b,c in g]
@@ -1366,6 +1442,8 @@ def build(disc,seed,opt=None,skip=False):
         log+=['','WHO CAN WEAR IT']+[f"{items[i]['name']:26} {', '.join(n for n,b in WHO if w&b)}" for i,_,w in wear]
     if skills:
         new,g=skills; deal or put('skilllist6.bin',new); log+=['','SKILLS (hero, tree, points, was, now)']+[f'{owner(t):8} {TREES[t][1]:11} {p:3}  {word(a):24} -> {word(b)}' for t,p,a,b in g]
+    if deal: patches+=label_party(disc,deal)
+    if deal or skills: patches+=say_skills(disc,learn if deal else skills[0],action_names(disc),deal)
     if opt['growth']: newpar,g=roll_growth(newpar,R('growth')); log+=['','GROWTH (what each hero gains per level is what this hero used to gain)']+[f"{n:13} "+', '.join(f'{WHO[c][0]}: {WHO[f][0]}' for c,f in enumerate(to)) for n,to in g]
     if on('folk'):
         a,g=roll_folk(disc,R('folk'),opt['folk']); patches+=a; pl=places(disc); log+=['','TOWNSFOLK (place, was, now)']+[f"{(pl.get(p) or p)+' ('+p+')':44} {a[6:-4]:10} -> {b[6:-4]}" for p,a,b in g]
@@ -1403,6 +1481,9 @@ def build(disc,seed,opt=None,skip=False):
     if opt['keys']:
         cfg=disc.table('treasurelist4.cfg'); lootlog=lootlog if loot else [(m[2].decode(),int(m[5].split(b',')[-1]),(int(m[3]),int(m[4])),None) for m in ROW.finditer(cfg)]
         loot,a,keylog=roll_keys(disc,loot or cfg,items,R('keys'),moved); patches+=a; now={m[2].decode():(int(m[3]),int(m[4])) for m in ROW.finditer(loot)}; lootlog=[(n,l,x,now[n]) for n,l,x,_ in lootlog if on('loot') or now[n]!=x]
+    if on('loot'):
+        loot=spread_empty(loot,R('empty')); orig={m[2].decode():m for m in ROW.finditer(disc.table('treasurelist4.cfg'))}; now={m[2].decode():(int(m[3]),int(m[4])) for m in ROW.finditer(loot)}; known={n:(l,x) for n,l,x,_ in lootlog}; full=lambda n:now[n][1]>0
+        lootlog=[(n,*known.get(n,(int(m[5].split(b',')[-1]),(int(orig[n][3]),int(orig[n][4])))),now[n]) for m in ROW.finditer(loot) for n in [m[2].decode()] if n in known or full(n) and int(m[3])>=0 and now[n]!=(int(orig[n][3]),int(orig[n][4]))]
     if opt['difficulty'] and scaled or on('infamous') or opt['danger']:
         ans=None; _,t0,at,slots,sets,wild,_=monster_data(disc)
         if opt['difficulty'] and scaled:
@@ -1428,7 +1509,7 @@ def build(disc,seed,opt=None,skip=False):
     if loot:
         new,g=loot,lootlog; pl=places(disc)
         for o,z in disc.where('treasurelist4.cfg'): patches.append((o,new[:z]))
-        say=lambda p:items[p[1]]['name'] if p[0]==0 else f'{p[1]} gold' if p[0]==1 else f'Dungeon map #{p[1]}' if p[0]==2 else f'MIMIC (type {p[1]})'
+        say=lambda p:'(empty)' if p[0]<=0 and p[1]<=0 else items[p[1]]['name'] if p[0]==0 else f'{p[1]} gold' if p[0]==1 else f'Dungeon map #{p[1]}' if p[0]==2 else f'MIMIC (type {p[1]})'
         def where(n):
             a=n.split('-')[0]; return 'World map' if a=='f01' else pl.get(a) or a
         lk={1:" [Thief's Key]",2:' [Magic Key]'}

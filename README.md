@@ -81,10 +81,10 @@ The challenge style. Everything from Utter Chaos, plus:
 - **Key items are hidden in treasure chests** all over the world: the Templar's Ring, the Venus' Tear, the Magic Mirror, the Stone Sword, and the Magic Key. The characters don't know that, and still talk as if they had just handed you the original.
 - **Heroes trade weapon types.** Each hero can use three kinds of weapons, and has the skill trees for exactly those three. What armor, shields, and helmets they can wear is random too.
 - **Heroes trade how their stats grow.** Yangus may turn out to be the wise one.
-- **Random prices** for shops and inns, and nothing is guaranteed to be on sale. Not even healing.
+- **Random prices** for shops and inns, and next to nothing is guaranteed to be on sale. Not even healing.
 - **Random experience and gold**, from a quarter to four times the usual.
 
-What keeps it possible to finish: every key can be reached before you need it, and every place the story sends you to can be reached with what you have by then. Two mercies make sure that it can start: about half of the monster kinds around the first town are weak enough to beat, and the first two bosses are never stronger than Dhoulmagus. After that, you are on your own. The final battle is still about as hard as the original one.
+What keeps it possible to finish: every key can be reached before you need it, and every place the story sends you to can be reached with what you have by then. Three mercies make sure that it can start: about half of the monster kinds around the first town are weak enough to beat, the first two bosses are never stronger than Dhoulmagus, and the two outdoor shops in Farebury always have at least one weapon for your Hero and one for Yangus. Whether you can afford them is another matter. After that, you are on your own. The final battle is still about as hard as the original one.
 
 Stuck? The spoiler list shows where every road leads and where the keys are.
 
@@ -138,7 +138,7 @@ If you are low on space, look for leftover `.iso` files of about 4.2 GB in those
 | Part | What happens |
 |---|---|
 | Starting gear | Weapons, armor, shields, and helmets for all four characters. A resale limit is optional, and so is cursed gear, which only Utter Chaos and Good Luck switch on. Good Luck takes all of it away instead. |
-| Loot | Chests, pots, and field items. Orbs and story items stay put. Five key items can be hidden in chests, always within reach before you need them. |
+| Loot | Chests, pots, and field items. Empty pots, barrels, cabinets, and bags trade places with full ones, so there are as many as before, just not the same ones. Orbs and story items stay put. Five key items can be hidden in chests, always within reach before you need them. |
 | Shops | What is for sale. Each shelf keeps its original price, or gets a random one. Healing items and other basics can stay in stock. |
 | Prizes | Casino prizes and mini medal rewards. |
 | Alchemy | What comes out of the alchemy pot. |
